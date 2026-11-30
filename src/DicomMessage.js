@@ -5,6 +5,7 @@ import {
     EXPLICIT_LITTLE_ENDIAN,
     IMPLICIT_LITTLE_ENDIAN,
     VM_DELIMITER,
+    SEQUENCE_DELIMITER_TAG,
     SEQUENCE_ITEM_TAG,
     TagHex,
     encodingMapping,
@@ -22,22 +23,31 @@ export const singleVRs = ["SQ", "OF", "OW", "OB", "UN", "LT"];
 
 /**
  * PS3.5 §6.2.2: a UN value that holds a sequence is Implicit VR LE.
- * dcmjs finds that case by the item tag (FFFE,E000), FE FF 00 E0, at the
- * start of a defined-length value, with an item length that is undefined or
- * fits in the value. The tag must have the dictionary VR SQ or no dictionary entry.
+ * The tag must have the dictionary VR SQ or no dictionary entry. A value of
+ * defined length must start with the item tag (FFFE,E000), FE FF 00 E0, with
+ * an item length that is undefined or fits in the value. A value of undefined
+ * length is always a sequence in §6.2.2: it starts with the item tag, or with
+ * the sequence delimiter (FFFE,E0DD) when it is empty.
  */
 export function isUnSequenceValue(stream, length, tag) {
     const peekUint16LE = offset =>
         stream.peekUint8(offset) | (stream.peekUint8(offset + 1) << 8);
-    if (
-        length < 8 ||
-        length === UNDEFINED_LENGTH ||
-        ((peekUint16LE(0) << 16) | peekUint16LE(2)) >>> 0 !== SEQUENCE_ITEM_TAG
-    ) {
+    const undefinedLength = length === UNDEFINED_LENGTH;
+    if (!undefinedLength && length < 8) {
         return false;
     }
     const dictVr = DicomMessage.lookupTag(tag)?.vr;
     if (dictVr && dictVr !== "SQ") {
+        return false;
+    }
+    const firstTag = ((peekUint16LE(0) << 16) | peekUint16LE(2)) >>> 0;
+    if (undefinedLength) {
+        return (
+            firstTag === SEQUENCE_ITEM_TAG ||
+            firstTag === SEQUENCE_DELIMITER_TAG
+        );
+    }
+    if (firstTag !== SEQUENCE_ITEM_TAG) {
         return false;
     }
     const itemLength = (peekUint16LE(4) | (peekUint16LE(6) << 16)) >>> 0;
