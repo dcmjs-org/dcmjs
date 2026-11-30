@@ -633,11 +633,13 @@ async function fromPart10StreamImpl(input, listener, options, parseState) {
      * `target`. Returns the (possibly charset-updated) decoder for the caller
      * to thread into the next element. Mirrors decodeCore.classifyElement.
      *
+     * First, an explicit UN whose value holds a PS3.5 §6.2.2 sequence (core
+     * isUnSequenceValue) reads as SQ, for a defined or an undefined length.
+     *
      * Defined length: resolveVrInstance is the single canonical implicit-VR
      * contract (AD-1) — dictionary-miss elements resolve to UN and are never
      * data-peek-promoted to SQ (eager parity). Only dictionary-known SQs take
-     * the sequence path, with one exception: an explicit UN whose value holds
-     * a PS3.5 §6.2.2 sequence (core isUnSequenceValue) reads as SQ.
+     * the sequence path.
      *
      * Undefined length: the element is classified as SQ
      * ({@link isUndefinedLengthSequence}), encapsulated pixel data, or an
