@@ -840,6 +840,16 @@ describe("lossless-read-write", () => {
                 vr: "UT",
                 _rawValue: ["First line\r\nSecond line\r\n "], // control characters are not padding
                 Value: ["First line\r\nSecond line\r\n"]
+            },
+            {
+                vr: "LT",
+                _rawValue: ["Line one\nLine two\n  "], // LF only
+                Value: ["Line one\nLine two\n"]
+            },
+            {
+                vr: "ST",
+                _rawValue: ["Text\r\f  "], // spaces after CR and FF
+                Value: ["Text\r\f"]
             }
             // TODO: VR currently unimplemented
             // {
