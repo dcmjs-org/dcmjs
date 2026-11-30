@@ -376,6 +376,14 @@ these VRs one value, and the backslash is part of the text. For example, an `Ins
 values, and `naturalizeDataset` gave an array. Code that joined these
 values again with a backslash can use the string as it is.
 
+Since 1.1.1, the readers read a UN element of undefined length that holds a
+sequence (PS3.5 6.2.2) as SQ. The 0.x line has the same fix (#688). Before,
+the readers threw an error, or `AsyncDicomReader` gave a UN value. The items
+must use Implicit VR Little Endian, also in a Big Endian file. A file that has
+the items in Explicit VR is not conformant: `AsyncDicomReader` now throws an
+error, and the sync reader reads wrong values and gives no error. A write gives
+the element as SQ with undefined length, in the transfer syntax of the output.
+
 ## The streaming engine: new and opt-in
 
 Everything above concerns the classic whole-buffer engine, which remains

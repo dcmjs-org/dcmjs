@@ -178,8 +178,9 @@ A private value is a list (NAT-U-VAL-4). An assigned PN string converts:
 - **NAT-U-BIN-6.** A UN element in an explicit VR file that holds a sequence
   (PS3.5 §6.2.2) reads as a sequence (VR `SQ`, a list of items), with the
   same result from each reader. The rule applies only to a tag that the
-  dictionary does not know, or that the dictionary gives as `SQ`. Any other
-  UN value keeps its bytes (NAT-U-BIN-1). A UN element whose values are all
+  dictionary does not know, or that the dictionary gives as `SQ`. The rule
+  applies to a UN element of defined length and of undefined length. Any
+  other UN value keeps its bytes (NAT-U-BIN-1). A UN element whose values are all
   item datasets writes as a sequence; a UN element whose values are bytes or
   references (NAT-U-BIN-4) writes as UN.
 - **NAT-U-BIN-7.** The bytes of an OW, OF, OD, OL or OV value are in little
@@ -591,8 +592,10 @@ view of one frame of an enhanced multi-frame dataset (PS3.3 C.7.6.16).
   `"ArrayBuffer"` or `"Uint8Array"` with a `TypeError`.
 - **NAT-I-BIN-3.** For NAT-U-BIN-6, `isUnSequenceValue` and
   `isItemDictLike` in `packages/core/src/utilities/unSequence.js` are the
-  one copy of the read check and the write check. The read check also needs
-  a first item length that is undefined or fits in the value. The sequence
+  one copy of the read check and the write check. For a defined length, the
+  read check also needs a first item length that is undefined or fits in the
+  value. For an undefined length, the value must start with the item tag, or
+  with the sequence delimiter when the sequence is empty. The sequence
   items are Implicit VR Little Endian, also in a Big Endian body.
 - **NAT-I-BIN-4.** For NAT-U-BIN-7, `swapBytes` and `swappedCopy` in
   `packages/core/src/utilities/byteSwap.js` are the one byte swap. The word
