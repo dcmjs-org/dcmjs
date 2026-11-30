@@ -309,19 +309,30 @@ describe("sync and async parser equivalency tests", () => {
             [EXPLICIT_BIG_ENDIAN, 12],
             [EXPLICIT_BIG_ENDIAN, null]
         ])(
-            "%s: sync and async read a UN element of undefined length that holds a sequence (item length %p)",
+            "%s: sync and async read a UN element of undefined length that holds a sequence, and its write (item length %p)",
             async (syntax, itemLength) => {
                 const part10 = createPart10WithUndefinedLengthUn(
                     syntax,
                     itemLength
                 );
-                const reader = new AsyncDicomReader();
-                reader.stream.addBuffer(new Uint8Array(part10));
-                reader.stream.setComplete();
-                const dicts = [
-                    DicomMessage.readFile(part10).dict,
-                    (await reader.readFile()).dict
-                ];
+                // The write gives SQ with undefined length in the file syntax.
+                const written = DicomMessage.readFile(part10).write();
+                const hex = Buffer.from(written).toString("hex");
+                const tagHex =
+                    syntax === EXPLICIT_BIG_ENDIAN ? "00091010" : "09001010";
+                const at = hex.indexOf(tagHex, 132 * 2);
+                expect(hex.slice(at + 8, at + 24)).toBe("53510000ffffffff");
+
+                const dicts = [];
+                for (const file of [part10, written]) {
+                    const reader = new AsyncDicomReader();
+                    reader.stream.addBuffer(new Uint8Array(file));
+                    reader.stream.setComplete();
+                    dicts.push(
+                        DicomMessage.readFile(file).dict,
+                        (await reader.readFile()).dict
+                    );
+                }
                 for (const dict of dicts) {
                     expect(dict["00091010"].vr).toBe("SQ");
                     if (itemLength === null) {
