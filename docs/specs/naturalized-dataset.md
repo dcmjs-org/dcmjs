@@ -138,6 +138,10 @@ A private value is a list (NAT-U-VAL-4). An assigned PN string converts:
 - **NAT-U-VAL-7.** A read of an LT, ST, UT or UR element gives one value. A
   backslash in the value is text, not a value delimiter (PS3.5 6.2). The
   rule holds for each reader, and for the naturalized value.
+- **NAT-U-VAL-8.** A read of an LT, ST, UT, UC or TM element removes only
+  the trailing spaces of the value. A trailing CR, LF, FF or other
+  whitespace character is text, not padding (PS3.5 Table 6.2-1). The rule
+  holds for each reader, and for the naturalized value.
 
 ### NAT-U-SQ — sequences
 

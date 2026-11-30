@@ -35,8 +35,9 @@ const { DicomMessage, DicomDict, DicomMetaDictionary } = dcmjs.data;
 every value in the file is decoded inside the call, and a parsed
 `DicomDict` comes out with the same shape: the same `meta` / `dict` split,
 the same uppercase string keys (`"00100010"`), the same
-`{ vr, Value, _rawValue }` entries. One difference: an ST, UT or UR value
-with a backslash reads as one value
+`{ vr, Value, _rawValue }` entries. Two differences: an ST, UT or UR value
+with a backslash reads as one value, and an LT, ST, UT, UC or TM value
+keeps a trailing CR, LF or FF
 ([see below](#behavior-changes-made-for-standard-compliance)).
 
 ```js
@@ -375,6 +376,14 @@ these VRs one value, and the backslash is part of the text. For example, an `Ins
 `Dept A\Floor 2\Room 10` reads as one string. Before, it read as three
 values, and `naturalizeDataset` gave an array. Code that joined these
 values again with a backslash can use the string as it is.
+
+Since 1.1.1, the readers remove only the trailing spaces of an LT, ST, UT,
+UC or TM value. The 0.x line has the same fix (#617). PS3.5 Table 6.2-1
+gives the space as the only padding of these VRs. A trailing CR, LF, FF,
+tab or other whitespace character is part of the text, and `Value` now
+keeps it. For example, a `TextValue` of `"Line 1\r\nLine 2\r\n"` reads with
+its last CR LF. Before, `Value` lost the CR LF. `_rawValue` and the written
+file do not change.
 
 ## The streaming engine: new and opt-in
 
