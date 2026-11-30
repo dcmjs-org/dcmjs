@@ -342,11 +342,23 @@ describe("sync and async parser equivalency tests", () => {
             [EXPLICIT_BIG_ENDIAN, 0xffffffff],
             [EXPLICIT_BIG_ENDIAN, 12]
         ])(
-            "%s: all readers read a UN element of undefined length that holds a sequence (item length %i)",
+            "%s: all readers read a UN element of undefined length that holds a sequence, and its write (item length %i)",
             async (syntax, itemLength) => {
-                const dicts = await readAll(
-                    createPart10WithUndefinedLengthUn(syntax, itemLength)
+                const part10 = createPart10WithUndefinedLengthUn(
+                    syntax,
+                    itemLength
                 );
+                // The write gives SQ with undefined length in the file syntax.
+                const written = DicomMessage.readFile(part10.slice(0)).write();
+                const tagHex =
+                    syntax === EXPLICIT_BIG_ENDIAN ? "00091010" : "09001010";
+                expect(elementHeaderHex(written, tagHex).slice(8)).toBe(
+                    "53510000ffffffff"
+                );
+                const dicts = [
+                    ...(await readAll(part10)),
+                    ...(await readAll(written))
+                ];
                 for (const dict of dicts) {
                     expect(dict["00091010"].vr).toBe("SQ");
                     expect(dict["00091010"].Value.length).toBe(1);
