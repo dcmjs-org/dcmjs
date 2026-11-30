@@ -52,9 +52,16 @@ const tagProxyHandler = {
     }
 };
 
+/**
+ * Removes the trailing spaces of a text value (LT, ST, UT, UC, TM). Only the
+ * space is padding (PS3.5 Table 6.2-1). A trailing CR, LF, FF or other
+ * whitespace character is part of the value. A loop, not a regular
+ * expression, keeps the time linear for long runs of interior spaces.
+ */
 function rtrim(str) {
-    // only spaces are padding; trailing CR, LF, FF or other characters are part of the value
-    return str.replace(/ *$/, "");
+    let end = str.length;
+    while (end > 0 && str.charCodeAt(end - 1) === 0x20) end--;
+    return str.slice(0, end);
 }
 
 function toWindows(inputArray, size) {

@@ -1117,6 +1117,16 @@ describe("lossless-read-write", () => {
                 );
             }
         );
+
+        test("UT read time is linear in the length of interior spaces", () => {
+            const text = `A${" ".repeat(200000)}B`;
+            const dicomDict = new DicomDict({});
+            dicomDict.dict = { "00181041": { vr: "UT", Value: [text] } };
+            const start = Date.now();
+            const output = DicomMessage.readFile(dicomDict.write());
+            expect(Date.now() - start).toBeLessThan(1000);
+            expect(output.dict["00181041"].Value).toEqual([text]);
+        });
     });
 
     describe("sequences", () => {
