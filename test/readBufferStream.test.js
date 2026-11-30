@@ -155,4 +155,15 @@ describe("ReadBufferStream Tests", () => {
             expect(stream.isAvailable(remaining + 1, false)).toBe(false);
         });
     });
+
+    it("rejects an invalid byte count and keeps the offset", () => {
+        const stream = new ReadBufferStream(buffer, true);
+        stream.increment(4);
+        for (const length of [-2, 1.5, NaN, undefined]) {
+            expect(() => stream.readUint8Array(length)).toThrow(RangeError);
+            expect(() => stream.readArrayBuffer(length)).toThrow(RangeError);
+        }
+        expect(stream.offset).toBe(4);
+        expect(Array.from(stream.readUint8Array(2))).toEqual([4, 5]);
+    });
 });

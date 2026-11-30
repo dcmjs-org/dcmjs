@@ -221,9 +221,17 @@ export class BufferStream {
         return this.view.getUint8(this.offset + offset);
     }
 
+    /**
+     * Reads `length` bytes and moves the offset past them.
+     * @throws {RangeError} when `length` is not a non-negative safe integer;
+     *     the offset does not change.
+     * @throws {Error} when fewer than `length` bytes are available.
+     */
     readUint8Array(length) {
         if (!Number.isSafeInteger(length) || length < 0) {
-            throw new RangeError("Byte length must be a non-negative safe integer");
+            throw new RangeError(
+                "Byte length must be a non-negative safe integer"
+            );
         }
         if (this.offset + length > this.endOffset) {
             throw new Error(
