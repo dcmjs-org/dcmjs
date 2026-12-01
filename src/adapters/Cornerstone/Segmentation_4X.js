@@ -251,7 +251,10 @@ function _createSegFromImages(images, isMultiframe, options) {
 
     const multiframe = Normalizer.normalizeToDataset(datasets);
 
-    return new SegmentationDerivation([multiframe], options);
+    return new SegmentationDerivation([multiframe], {
+        ...options,
+        referenceInputOrder: true
+    });
 }
 
 /**

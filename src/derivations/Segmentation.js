@@ -6,6 +6,11 @@ import { BitArray } from "../bitArray.js";
 let Normalizer;
 
 export default class Segmentation extends DerivedPixels {
+    /**
+     * Frame numbers refer to the normalized dataset by default. Set
+     * `options.referenceInputOrder` to use the order of the single-frame inputs
+     * and pass the dataset returned directly by the normalizer.
+     */
     constructor(datasets, options = { includeSliceSpacing: true }) {
         super(datasets, options);
     }
@@ -263,7 +268,13 @@ export default class Segmentation extends DerivedPixels {
             this.referencedDataset.ReferencedSeriesSequence;
 
         for (let i = 0; i < referencedFrameNumbers.length; i++) {
-            const frameNumber = referencedFrameNumbers[i];
+            const inputFrameNumber = referencedFrameNumbers[i];
+            const frameNumber = this.options.referenceInputOrder
+                ? Normalizer.getNormalizedFrameNumber(
+                      this.referencedDataset,
+                      inputFrameNumber
+                  )
+                : inputFrameNumber;
 
             const perFrameFunctionalGroups = {};
 

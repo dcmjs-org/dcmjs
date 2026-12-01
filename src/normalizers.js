@@ -4,6 +4,8 @@ import { DerivedImage } from "./derivations/index.js";
 import Segmentation from "./derivations/Segmentation.js";
 import addAccessors from "./utilities/addAccessors.js";
 
+const normalizedFrameNumbersByDataset = new WeakMap();
+
 class Normalizer {
     constructor(datasets) {
         this.datasets = datasets; // one or more dicom-like object instances
@@ -88,6 +90,10 @@ class Normalizer {
         return "No normalization defined";
     }
 
+    /**
+     * Converts input datasets to a single dataset. Single-frame images are
+     * sorted in descending order along the slice normal.
+     */
     static normalizeToDataset(datasets) {
         let sopClassUID = Normalizer.consistentSOPClassUIDs(datasets);
         let normalizerClass = Normalizer.normalizerForSOPClassUID(sopClassUID);
@@ -99,6 +105,15 @@ class Normalizer {
         let normalizer = new normalizerClass(datasets);
         normalizer.normalize();
         return normalizer.dataset;
+    }
+
+    /**
+     * Maps a 1-based input frame number to the order of the dataset returned
+     * by the normalizer. Existing multiframe datasets keep their frame numbers.
+     */
+    static getNormalizedFrameNumber(dataset, inputFrameNumber) {
+        const frameNumbers = normalizedFrameNumbersByDataset.get(dataset);
+        return frameNumbers?.[inputFrameNumber - 1] ?? inputFrameNumber;
     }
 }
 
@@ -203,14 +218,14 @@ class ImageNormalizer extends Normalizer {
             columnVector
         );
         let distanceDatasetPairs = [];
-        this.datasets.forEach(function (dataset) {
+        this.datasets.forEach(function (dataset, inputIndex) {
             let position = dataset.ImagePositionPatient.slice();
             let positionVector = ImageNormalizer.vec3Subtract(
                 position,
                 referencePosition
             );
             let distance = ImageNormalizer.vec3Dot(positionVector, scanAxis);
-            distanceDatasetPairs.push([distance, dataset]);
+            distanceDatasetPairs.push([distance, dataset, inputIndex]);
         });
         distanceDatasetPairs.sort(function (a, b) {
             return b[0] - a[0];
@@ -287,8 +302,9 @@ class ImageNormalizer extends Normalizer {
 
         // copy over each datasets window/level into the per-frame groups
         // and set the referenced series uid
-        distanceDatasetPairs.forEach(function (pair) {
-            const dataset = pair[1];
+        const normalizedFrameNumbers = [];
+        distanceDatasetPairs.forEach(function ([, dataset, inputIndex], index) {
+            normalizedFrameNumbers[inputIndex] = index + 1;
 
             ds.PerFrameFunctionalGroupsSequence.push({
                 ...ImageNormalizer.planePositionGroup(dataset),
@@ -303,6 +319,7 @@ class ImageNormalizer extends Normalizer {
                 ReferencedSOPInstanceUID: dataset.SOPInstanceUID
             });
         });
+        normalizedFrameNumbersByDataset.set(ds, normalizedFrameNumbers);
 
         let dimensionUID = DicomMetaDictionary.uid();
         this.dataset.DimensionOrganizationSequence = {
