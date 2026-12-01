@@ -14,6 +14,10 @@ import {
 } from "./utilities/overlaySequence.js";
 import { ValueRepresentation } from "./ValueRepresentation";
 
+// An 8-digit hex tag: the key naturalizeDataset gives an element that has
+// no dictionary entry (a private or unknown element)
+const HEX_TAG = /^[0-9A-Fa-f]{8}$/;
+
 /**
  * Add a registerTag() entry to a name map. A registration never replaces a
  * name that the map already has for a different tag (a standard keyword or an
@@ -195,6 +199,10 @@ export class DicomMetaDictionary {
                     // save origin vr if it different that in dictionary
                     naturalDataset._vrMap[naturalName] = data.vr;
                 }
+            } else {
+                // no dictionary entry: the tag stays the key, and the VR goes
+                // into _vrMap so denaturalizeDataset can rebuild the element
+                naturalDataset._vrMap[naturalName] = data.vr;
             }
 
             if (data.Value === undefined) {
@@ -281,6 +289,22 @@ export class DicomMetaDictionary {
             // check if it's a sequence
             var name = naturalName;
             var entry = nameMap[name];
+            if (
+                !entry &&
+                HEX_TAG.test(name) &&
+                dataset._vrMap &&
+                dataset._vrMap[name]
+            ) {
+                // a private or unknown element kept under its hex tag by
+                // naturalizeDataset: rebuild it with the VR recorded in
+                // _vrMap; without a recorded VR it falls through to the
+                // warning below
+                entry = {
+                    tag: DicomMetaDictionary.punctuateTag(name),
+                    vr: dataset._vrMap[name],
+                    name
+                };
+            }
             if (entry) {
                 let dataValue = dataset[naturalName];
 
