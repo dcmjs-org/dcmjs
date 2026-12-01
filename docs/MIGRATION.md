@@ -562,10 +562,13 @@ string when the value is not a safe integer.
 -   `Normalizer.normalizeToDataset` sorts a stack of single-frame images in
     descending order along the slice normal. `Segmentation` uses frame numbers
     in that normalized order by default. If your labelmaps follow the input
-    image order, pass the dataset returned by the normalizer directly to
-    `Segmentation` and set its `referenceInputOrder` option to `true`. To
-    translate an individual 1-based input frame number, use
-    `Normalizer.getNormalizedFrameNumber(normalizedDataset, inputFrameNumber)`.
+    image order, call `Normalizer.normalizeToDatasetWithFrameOrder(images)`.
+    Pass the returned `dataset` and `inputToNormalizedFrameNumbers` map to
+    `new Segmentation([dataset], { inputToNormalizedFrameNumbers })`. Keep the
+    map with the normalized dataset when copying it or saving it as DICOM.
+    Existing multiframe datasets keep their frame order and return no map.
+    `Segmentation` keeps shared slice spacing by default, even when other
+    options are supplied. Set `includeSliceSpacing` to `false` to omit it.
 -   `adapters` are still exported by `@dcmjs-org/dcmjs` and are deprecated.
     The legacy Cornerstone 4.x SEG export matches labelmaps to the supplied
     image order. The adapters moved to `@cornerstonejs/adapters`; import

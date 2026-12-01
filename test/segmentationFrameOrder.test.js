@@ -64,15 +64,17 @@ function expectSource(frame, source, frameNumber) {
 
 it.each(orders)("derives a SEG from %s input frame numbers", (_order, zs) => {
     const slices = zs.map(slice);
-    const multiframe = Normalizer.normalizeToDataset(slices);
-    expect(Array.from(new Uint16Array(multiframe.PixelData))).toEqual([
+    const { dataset, inputToNormalizedFrameNumbers } =
+        Normalizer.normalizeToDatasetWithFrameOrder(slices);
+    expect(Array.from(new Uint16Array(dataset.PixelData))).toEqual([
         13, 13, 13, 13, 8, 8, 8, 8, 3, 3, 3, 3
     ]);
 
-    const seg = new Segmentation([multiframe], {
-        includeSliceSpacing: true,
-        referenceInputOrder: true
-    });
+    const seg = new Segmentation([dataset], { inputToNormalizedFrameNumbers });
+    expect(
+        seg.dataset.SharedFunctionalGroupsSequence.PixelMeasuresSequence
+            .SpacingBetweenSlices
+    ).toBe(5);
     seg.setNumberOfFrames(2);
     seg.addSegmentFromLabelmap(
         segment,
@@ -86,6 +88,41 @@ it.each(orders)("derives a SEG from %s input frame numbers", (_order, zs) => {
     expectSource(second, slices[0]);
 });
 
+it.each([
+    ["copied", dataset => ({ ...dataset })],
+    [
+        "re-parsed",
+        dataset =>
+            DicomMetaDictionary.naturalizeDataset(
+                DicomMessage.readFile(datasetToBuffer(dataset)).dict
+            )
+    ]
+])("uses the frame order with a %s normalized dataset", (_kind, copy) => {
+    const slices = [3, 8, 13].map(slice);
+    const { dataset, inputToNormalizedFrameNumbers } =
+        Normalizer.normalizeToDatasetWithFrameOrder(slices);
+    const seg = new Segmentation([copy(dataset)], {
+        inputToNormalizedFrameNumbers
+    });
+    seg.setNumberOfFrames(1);
+    seg.addSegment(segment, Uint8Array.of(1, 0, 0, 0), [1]);
+    expectSource(seg.dataset.PerFrameFunctionalGroupsSequence[0], slices[0]);
+});
+
+it("omits spacing when requested and tolerates absent shared Pixel Measures", () => {
+    const multiframe = Normalizer.normalizeToDataset([3, 8, 13].map(slice));
+    const seg = new Segmentation([multiframe], { includeSliceSpacing: false });
+    expect(
+        seg.dataset.SharedFunctionalGroupsSequence.PixelMeasuresSequence
+            .SpacingBetweenSlices
+    ).toBeUndefined();
+
+    delete multiframe.SharedFunctionalGroupsSequence.PixelMeasuresSequence;
+    expect(
+        () => new Segmentation([multiframe], { includeSliceSpacing: false })
+    ).not.toThrow();
+});
+
 it("uses normalized frame numbers by default", () => {
     const slices = [3, 8, 13].map(slice);
     const seg = new Segmentation([Normalizer.normalizeToDataset(slices)]);
@@ -94,7 +131,7 @@ it("uses normalized frame numbers by default", () => {
     expectSource(seg.dataset.PerFrameFunctionalGroupsSequence[0], slices[2]);
 });
 
-it("keeps native multiframe source numbers in input-order mode", () => {
+it("keeps native multiframe source numbers", () => {
     const slices = [3, 8, 13].map(slice);
     const multiframe = {
         ...slices[0],
@@ -108,13 +145,11 @@ it("keeps native multiframe source numbers in input-order mode", () => {
             }
         }))
     };
-    const seg = new Segmentation(
-        [Normalizer.normalizeToDataset([multiframe])],
-        {
-            includeSliceSpacing: true,
-            referenceInputOrder: true
-        }
-    );
+    const { dataset, inputToNormalizedFrameNumbers } =
+        Normalizer.normalizeToDatasetWithFrameOrder([multiframe]);
+    expect(dataset).toBe(multiframe);
+    expect(inputToNormalizedFrameNumbers).toBeUndefined();
+    const seg = new Segmentation([dataset], { inputToNormalizedFrameNumbers });
     seg.setNumberOfFrames(1);
     seg.addSegment(segment, Uint8Array.of(1, 0, 0, 0), [3]);
     expectSource(
@@ -150,13 +185,18 @@ it.each(orders)(
             images,
             labelmaps3D,
             {
-                includeSliceSpacing: true,
                 rleEncode: false
             }
         );
         const { dict } = DicomMessage.readFile(await blob.arrayBuffer());
         const seg = DicomMetaDictionary.naturalizeDataset(dict);
         expect(seg.NumberOfFrames).toBe(2);
+        expect(
+            Number(
+                seg.SharedFunctionalGroupsSequence.PixelMeasuresSequence
+                    .SpacingBetweenSlices
+            )
+        ).toBe(5);
         const [first, second] = seg.PerFrameFunctionalGroupsSequence;
         expectSource(first, slices[0]);
         expectSource(second, slices[2]);

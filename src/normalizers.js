@@ -4,8 +4,6 @@ import { DerivedImage } from "./derivations/index.js";
 import Segmentation from "./derivations/Segmentation.js";
 import addAccessors from "./utilities/addAccessors.js";
 
-const normalizedFrameNumbersByDataset = new WeakMap();
-
 class Normalizer {
     constructor(datasets) {
         this.datasets = datasets; // one or more dicom-like object instances
@@ -95,6 +93,15 @@ class Normalizer {
      * sorted in descending order along the slice normal.
      */
     static normalizeToDataset(datasets) {
+        return Normalizer.normalizeToDatasetWithFrameOrder(datasets)?.dataset;
+    }
+
+    /**
+     * Returns the normalized dataset and its input-to-normalized frame order.
+     * Entry i of inputToNormalizedFrameNumbers is the 1-based output frame for
+     * datasets[i]. For an existing multiframe, the map is undefined.
+     */
+    static normalizeToDatasetWithFrameOrder(datasets) {
         let sopClassUID = Normalizer.consistentSOPClassUIDs(datasets);
         let normalizerClass = Normalizer.normalizerForSOPClassUID(sopClassUID);
 
@@ -104,16 +111,11 @@ class Normalizer {
         }
         let normalizer = new normalizerClass(datasets);
         normalizer.normalize();
-        return normalizer.dataset;
-    }
-
-    /**
-     * Maps a 1-based input frame number to the order of the dataset returned
-     * by the normalizer. Existing multiframe datasets keep their frame numbers.
-     */
-    static getNormalizedFrameNumber(dataset, inputFrameNumber) {
-        const frameNumbers = normalizedFrameNumbersByDataset.get(dataset);
-        return frameNumbers?.[inputFrameNumber - 1] ?? inputFrameNumber;
+        return {
+            dataset: normalizer.dataset,
+            inputToNormalizedFrameNumbers:
+                normalizer.inputToNormalizedFrameNumbers
+        };
     }
 }
 
@@ -302,9 +304,9 @@ class ImageNormalizer extends Normalizer {
 
         // copy over each datasets window/level into the per-frame groups
         // and set the referenced series uid
-        const normalizedFrameNumbers = [];
+        const inputToNormalizedFrameNumbers = [];
         distanceDatasetPairs.forEach(function ([, dataset, inputIndex], index) {
-            normalizedFrameNumbers[inputIndex] = index + 1;
+            inputToNormalizedFrameNumbers[inputIndex] = index + 1;
 
             ds.PerFrameFunctionalGroupsSequence.push({
                 ...ImageNormalizer.planePositionGroup(dataset),
@@ -319,7 +321,7 @@ class ImageNormalizer extends Normalizer {
                 ReferencedSOPInstanceUID: dataset.SOPInstanceUID
             });
         });
-        normalizedFrameNumbersByDataset.set(ds, normalizedFrameNumbers);
+        this.inputToNormalizedFrameNumbers = inputToNormalizedFrameNumbers;
 
         let dimensionUID = DicomMetaDictionary.uid();
         this.dataset.DimensionOrganizationSequence = {

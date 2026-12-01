@@ -7,12 +7,12 @@ let Normalizer;
 
 export default class Segmentation extends DerivedPixels {
     /**
-     * Frame numbers refer to the normalized dataset by default. Set
-     * `options.referenceInputOrder` to use the order of the single-frame inputs
-     * and pass the dataset returned directly by the normalizer.
+     * Frame numbers refer to the normalized dataset by default. Pass
+     * `options.inputToNormalizedFrameNumbers` from the normalizer to use the
+     * order of the single-frame inputs.
      */
-    constructor(datasets, options = { includeSliceSpacing: true }) {
-        super(datasets, options);
+    constructor(datasets, options) {
+        super(datasets, { includeSliceSpacing: true, ...options });
     }
 
     static setNormalizer(normalizer) {
@@ -89,7 +89,7 @@ export default class Segmentation extends DerivedPixels {
         if (!this.options.includeSliceSpacing) {
             // per dciodvfy this should not be included, but dcmqi/Slicer requires it
             delete this.dataset.SharedFunctionalGroupsSequence
-                .PixelMeasuresSequence.SpacingBetweenSlices;
+                .PixelMeasuresSequence?.SpacingBetweenSlices;
         }
 
         if (
@@ -266,14 +266,12 @@ export default class Segmentation extends DerivedPixels {
 
         const ReferencedSeriesSequence =
             this.referencedDataset.ReferencedSeriesSequence;
+        const { inputToNormalizedFrameNumbers } = this.options;
 
         for (let i = 0; i < referencedFrameNumbers.length; i++) {
             const inputFrameNumber = referencedFrameNumbers[i];
-            const frameNumber = this.options.referenceInputOrder
-                ? Normalizer.getNormalizedFrameNumber(
-                      this.referencedDataset,
-                      inputFrameNumber
-                  )
+            const frameNumber = inputToNormalizedFrameNumbers
+                ? inputToNormalizedFrameNumbers[inputFrameNumber - 1]
                 : inputFrameNumber;
 
             const perFrameFunctionalGroups = {};
