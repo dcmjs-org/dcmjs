@@ -10,7 +10,12 @@
  *   TOP level (dict["7FE00010"]); its Value is an array of frames where
  *   each frame is an array of chunks — that frame nesting is the
  *   documented streaming contract (see test/async-data.test.js "async
- *   reader listen test uncompressed"), not a placement bug.
+ *   reader listen test uncompressed"), not a placement bug. (3) write() of
+ *   that dataset failed. Observed in 1.0: write() gave Pixel Data with no
+ *   bytes, and ran out of memory with fragmentMultiframe: false.
+ *   DicomMessage.readFile with noCopy gives the same frame shape for a
+ *   frame of more than one fragment. Fixed: the writer joins the fragments
+ *   of a frame.
  *
  * #478 (A — synthetic): https://github.com/dcmjs-org/dcmjs/issues/478
  *   Symptoms reported: read({ untilTag }) crashes ("this.current is
@@ -41,8 +46,9 @@ import {
     defaultImage
 } from "../helper/sampleDicomPart10.js";
 import { TagHex } from "../../src/constants/dicom.js";
+import { parseEncapsulatedPixelData } from "./part10Walker.js";
 
-const { DicomMessage } = dcmjs.data;
+const { DicomDict, DicomMessage } = dcmjs.data;
 const { AsyncDicomReader } = dcmjs.async;
 const { DicomMetadataListener } = dcmjs.utilities;
 
@@ -103,6 +109,140 @@ describe("issue #477 — readFile places PixelData at the dataset top level", ()
         const reader = new AsyncDicomReader();
         expect(typeof reader.stream.setData).toBe("function");
     });
+});
+
+describe("issue #477 — write() of a frame that is a list of fragments", () => {
+    const JPEG_BASELINE = "1.2.840.10008.1.2.4.50";
+
+    function patternBytes(byteLength, seed) {
+        const bytes = new Uint8Array(byteLength);
+        for (let i = 0; i < byteLength; i++) {
+            bytes[i] = (seed + i * 7) & 0xff;
+        }
+        return bytes;
+    }
+
+    function joinBytes(...parts) {
+        return Uint8Array.from(parts.flatMap(part => Array.from(part)));
+    }
+
+    /** A Basic Offset Table item value for frames of the given fragments. */
+    function basicOffsetTable(frames) {
+        const table = new DataView(new ArrayBuffer(frames.length * 4));
+        let offset = 0;
+        frames.forEach((fragments, i) => {
+            table.setUint32(i * 4, offset, true);
+            fragments.forEach(fragment => {
+                offset += 8 + fragment.byteLength;
+            });
+        });
+        return table.buffer;
+    }
+
+    /** Part 10 bytes with encapsulated Pixel Data: a list of fragments for each frame. */
+    function encapsulatedBuffer(frames) {
+        return createSampleDicom(
+            {
+                meta: {
+                    [TagHex.TransferSyntaxUID]: {
+                        vr: "UI",
+                        Value: [JPEG_BASELINE]
+                    }
+                },
+                dict: {
+                    [TagHex.NumberOfFrames]: {
+                        vr: "IS",
+                        Value: [String(frames.length)]
+                    }
+                }
+            },
+            {
+                pixelData: [basicOffsetTable(frames), ...frames.flat()],
+                pixelDataLength: -1
+            }
+        );
+    }
+
+    async function asyncDicomDict(buffer) {
+        const reader = makeReader(buffer);
+        await reader.readFile();
+        const dicomDict = new DicomDict(reader.meta);
+        dicomDict.dict = reader.dict;
+        return dicomDict;
+    }
+
+    it("writes the uncompressed Pixel Data that AsyncDicomReader reads", async () => {
+        const pixels = patternBytes(defaultImage.totalPixelBytes, 1);
+        const dicomDict = await asyncDicomDict(
+            createSampleDicom(
+                {},
+                {
+                    pixelData: [pixels.buffer],
+                    pixelDataLength: pixels.byteLength
+                }
+            )
+        );
+        // one list of fragments for each frame
+        expect(dicomDict.dict[TagHex.PixelData].Value.length).toBe(
+            defaultImage.numberOfFrames
+        );
+
+        const reRead = DicomMessage.readFile(dicomDict.write());
+        const [written] = reRead.dict[TagHex.PixelData].Value;
+        expect(new Uint8Array(written)).toEqual(pixels);
+    });
+
+    it("writes the encapsulated Pixel Data that AsyncDicomReader reads", async () => {
+        const frames = [
+            [patternBytes(600, 1), patternBytes(400, 2)],
+            [patternBytes(500, 3)]
+        ];
+        const dicomDict = await asyncDicomDict(encapsulatedBuffer(frames));
+        expect(
+            dicomDict.dict[TagHex.PixelData].Value.map(frame => frame.length)
+        ).toEqual([2, 1]);
+
+        const { botOffsets, fragments } = parseEncapsulatedPixelData(
+            dicomDict.write()
+        );
+        expect(botOffsets).toEqual([0, 8 + 1000]);
+        expect(fragments.map(fragment => fragment.bytes)).toEqual([
+            joinBytes(...frames[0]),
+            frames[1][0]
+        ]);
+    });
+
+    for (const writeOptions of [undefined, { fragmentMultiframe: false }]) {
+        it(`write(${
+            JSON.stringify(writeOptions) ?? ""
+        }) keeps the frames that readFile with noCopy gives as fragments`, () => {
+            const frames = [
+                [patternBytes(600, 1), patternBytes(400, 2)],
+                [patternBytes(500, 3), patternBytes(300, 4)]
+            ];
+            const dicomDict = DicomMessage.readFile(
+                encapsulatedBuffer(frames),
+                {
+                    noCopy: true
+                }
+            );
+            // with noCopy, a frame of two fragments is a list of two views
+            expect(
+                dicomDict.dict[TagHex.PixelData].Value.map(
+                    frame => frame.length
+                )
+            ).toEqual([2, 2]);
+
+            const { botOffsets, fragments } = parseEncapsulatedPixelData(
+                dicomDict.write(writeOptions)
+            );
+            expect(botOffsets).toEqual([0, 8 + 1000]);
+            expect(fragments.map(fragment => fragment.bytes)).toEqual([
+                joinBytes(...frames[0]),
+                joinBytes(...frames[1])
+            ]);
+        });
+    }
 });
 
 describe("issue #478 — read({ untilTag }) honors the flag without crashing", () => {

@@ -31,6 +31,38 @@ function toWindows(inputArray, size) {
     );
 }
 
+/**
+ * The bytes of one frame. A reader gives a frame as a list of its fragments
+ * (DicomMessage.readFile with noCopy, AsyncDicomReader) when the frame is in
+ * more than one piece. Such a list is copied to one buffer.
+ */
+function joinFragments(frame) {
+    if (!Array.isArray(frame)) {
+        return frame;
+    }
+    if (frame.length === 1) {
+        return frame[0];
+    }
+    const joined = new Uint8Array(
+        frame.reduce((total, fragment) => total + fragment.byteLength, 0)
+    );
+    let offset = 0;
+    frame.forEach(fragment => {
+        joined.set(
+            ArrayBuffer.isView(fragment)
+                ? new Uint8Array(
+                      fragment.buffer,
+                      fragment.byteOffset,
+                      fragment.byteLength
+                  )
+                : new Uint8Array(fragment),
+            offset
+        );
+        offset += fragment.byteLength;
+    });
+    return joined.buffer;
+}
+
 // DicomMetaDictionary is still wired for API compatibility; nothing reads it
 // since the tag Proxy left core.
 // eslint-disable-next-line no-unused-vars
@@ -443,6 +475,7 @@ class BinaryRepresentation extends ValueRepresentation {
         var { fragmentMultiframe = true } = writeOptions;
         value = value === null || value === undefined ? [] : value;
         if (isEncapsulated) {
+            value = Array.from(value, joinFragments);
             var fragmentSize = 1024 * 20,
                 frames = value.length,
                 startOffset = [];
@@ -524,7 +557,10 @@ class BinaryRepresentation extends ValueRepresentation {
 
             return 0xffffffff;
         } else {
-            var binaryData = value[0];
+            // AsyncDicomReader gives a list of fragments for each frame
+            var binaryData = Array.isArray(value[0])
+                ? joinFragments(value.flat())
+                : value[0];
             if (!stream.isLittleEndian) {
                 binaryData = swappedCopy(binaryData, this.wordWidth);
             }
