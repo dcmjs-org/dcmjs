@@ -60,6 +60,23 @@ it("applies strict mode to the Part 10 event-stream writer", async () => {
     ).rejects.toThrow(/2005100E.*_vrMap/);
 });
 
+it.each([undefined, { allowInvalidVRLength: true }])(
+    "keeps tolerant UN text encoding when the event-stream writer has no strict option",
+    async writeOptions => {
+        const input = {
+            ...example(),
+            SpecificCharacterSet: "ISO_IR 100",
+            "2005140E": ["☃"]
+        };
+        const output = await DicomEventStream.fromNaturalized(input).toPart10(
+            writeOptions
+        );
+        const value = DicomMessage.readFile(output).dict["2005140E"];
+        expect(value.vr).toBe("UN");
+        expect([...new Uint8Array(value.Value[0])]).toEqual([0x3f, 0x20]);
+    }
+);
+
 it("uses recorded, explicit and dictionary VRs before interpreting value shape", () => {
     const dict = denaturalize(
         {

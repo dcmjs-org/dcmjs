@@ -332,10 +332,14 @@ export class DicomMetaDictionary {
         nameMap = DicomMetaDictionary.nameMap,
         options = DEFAULT_DENATURALIZE_OPTIONS
     ) {
+        const settings =
+            options?.ignoreErrors === undefined
+                ? { ...options, ...DEFAULT_DENATURALIZE_OPTIONS }
+                : options;
         return DicomMetaDictionary._denaturalizeDataset(
             dataset,
             nameMap,
-            options,
+            settings,
             text => defaultEncoder.encode(text)
         );
     }

@@ -176,16 +176,24 @@ describe("issue #215 — private/custom tags through naturalize → denaturalize
         expect(reread.dict["00091001"].Value).toEqual(["private-top"]);
     });
 
-    // A hand-built dataset with no _vrMap carries no VR information at
-    // all, so the element is still skipped (with the existing warning)
-    // rather than emitted in a shape the writer cannot serialize.
-    it("#215: a hex key with no recorded VR is still skipped, not emitted unwritable", () => {
-        const denaturalized = DicomMetaDictionary.denaturalizeDataset({
+    it("#215: a hex key with no recorded VR writes UN by default", () => {
+        const dataset = {
             "00291010": ["ACME"],
             PatientID: "123456"
-        });
-        expect(denaturalized["00291010"]).toBeUndefined();
+        };
+        const denaturalized = DicomMetaDictionary.denaturalizeDataset(dataset);
         expect(denaturalized["00100020"].Value).toEqual(["123456"]);
+
+        const dicomDict = DicomMessage.readFile(makeBuffer());
+        dicomDict.dict = denaturalized;
+        const entry = DicomMessage.readFile(dicomDict.write()).dict["00291010"];
+        expect(entry.vr).toBe("UN");
+        expect(new TextDecoder().decode(entry.Value[0])).toBe("ACME");
+        expect(() =>
+            DicomMetaDictionary.denaturalizeDataset(dataset, undefined, {
+                ignoreErrors: false
+            })
+        ).toThrow(/00291010.*_vrMap/);
     });
 
     // Formerly a KNOWN GAP: registerTag("00091001", { name:

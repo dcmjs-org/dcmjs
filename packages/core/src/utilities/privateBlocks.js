@@ -4,7 +4,7 @@ import { createLatin1Decoder } from "../charset/latin1.js";
 import { base64ToArrayBuffer } from "./base64.js";
 import { isBinaryData } from "./binaryFragment.js";
 import { isVrCode, ownVrMap, recordVr } from "./vrMap.js";
-import { explicitVr, inferVr } from "./naturalValueVr.js";
+import { explicitValue, explicitVr, inferVr } from "./naturalValueVr.js";
 import {
     definePersonNameAccessor,
     toPersonNameValue
@@ -122,7 +122,7 @@ export function flatPrivateVr(dataset, hexTag) {
     const group = hexTag.slice(0, 4);
     const creatorTag = `${group}00${hexTag.slice(4, 6)}`;
     const creator = creatorText(
-        dataset[creatorTag] ?? dataset[creatorTag.toLowerCase()]
+        explicitValue(dataset[creatorTag] ?? dataset[creatorTag.toLowerCase()])
     );
     return creator
         ? privateDictionaryEntry(group, creator, hexTag.slice(6))?.vr

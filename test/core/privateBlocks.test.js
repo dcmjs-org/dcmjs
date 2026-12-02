@@ -361,6 +361,18 @@ describe("private reserved blocks", () => {
         );
     });
 
+    it("resolves a flat private dictionary entry from an explicit DICOM JSON creator", () => {
+        const dict = DicomMetaDictionary.denaturalizeDataset(
+            {
+                "00290010": { vr: "LO", Value: ["SIEMENS CSA HEADER"] },
+                "00291008": "IMAGE NUM 4"
+            },
+            undefined,
+            { ignoreErrors: false }
+        );
+        expect(dict["00291008"]).toEqual({ vr: "CS", Value: ["IMAGE NUM 4"] });
+    });
+
     it("fromNaturalized writes the blocks back to Part 10", async () => {
         const naturalized = DicomMetaDictionary.naturalizeDataset(sourceDict());
         const writer = new Part10Writer();
