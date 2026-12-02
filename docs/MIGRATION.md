@@ -163,6 +163,14 @@ Six things changed relative to 0.x:
    `test/issues/issue388-private-tags.test.js` and the issue111 round-trip
    suite.
 
+   For datasets from other naturalizers, a private tag without a recorded
+   VR can now use an explicit DICOM JSON VR, a dictionary VR, or the shape
+   of an `SQ` or `PN` value. A remaining unknown value is written as `UN`
+   instead of being dropped. Pass `{ ignoreErrors: false }` as the third
+   argument to `denaturalizeDataset` to require a known or inferred VR.
+   The library preserves `BulkDataURI` references for the DICOMweb event
+   stream. Supply the actual bytes when writing a Part 10 file.
+
 3. **`registerTag()` keywords denaturalize symmetrically.** In 0.x,
    registering a custom tag taught `naturalizeDataset` its keyword, but
    `denaturalizeDataset` could not map the keyword back and dropped the

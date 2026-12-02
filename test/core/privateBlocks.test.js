@@ -354,8 +354,11 @@ describe("private reserved blocks", () => {
             }
         });
         expect(dict["00291008"].vr).toBe("CS");
-        // no recorded VR and no dictionary entry: skipped, never unwritable
-        expect(dict["00291099"]).toBeUndefined();
+        // No recorded VR or dictionary entry: encode the text as UN.
+        expect(dict["00291099"].vr).toBe("UN");
+        expect(new TextDecoder().decode(dict["00291099"].Value[0])).toBe(
+            "unknown "
+        );
     });
 
     it("fromNaturalized writes the blocks back to Part 10", async () => {

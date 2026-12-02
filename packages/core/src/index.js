@@ -18,7 +18,10 @@ export {
     DeflatedReadBufferStream
 } from "./BufferStream.js";
 export { default as SplitDataView } from "./SplitDataView.js";
-export { DicomMetaDictionary } from "./DicomMetaDictionary.js";
+export {
+    DicomMetaDictionary,
+    DEFAULT_DENATURALIZE_OPTIONS
+} from "./DicomMetaDictionary.js";
 export { log, validationLog } from "./log.js";
 export * from "./constants/dicom.js";
 export {

@@ -7,7 +7,13 @@ import { getAllStandardTagEntries } from "./dicom.lookup.js";
 import log from "./log.js";
 import { valueLength } from "./utilities/isMultiVM.js";
 import BINARY_VRS from "./utilities/binaryVRs.js";
-import { checkBinaryAs } from "./utilities/binaryFragment.js";
+import { checkBinaryAs, isBinaryData } from "./utilities/binaryFragment.js";
+import { createCharacterSetEncoder } from "./charset/registry.js";
+import {
+    explicitValue,
+    explicitVr,
+    inferVr
+} from "./utilities/naturalValueVr.js";
 import {
     binaryValue,
     sequenceValue,
@@ -17,6 +23,8 @@ import { ValueRepresentation } from "./ValueRepresentation.js";
 import {
     isHexTag,
     isPrivateTag,
+    flatPrivateVr,
+    registeredTagEntry,
     placePrivateElements,
     expandPrivateBlocks
 } from "./utilities/privateBlocks.js";
@@ -33,6 +41,28 @@ import {
     sopClassNamesByUID,
     registerSopClass
 } from "./constants/sopClasses.js";
+
+export const DEFAULT_DENATURALIZE_OPTIONS = Object.freeze({
+    ignoreErrors: true
+});
+const defaultEncoder = new TextEncoder();
+
+function unknownValue(value, encode) {
+    const items = Array.isArray(value) ? value : [value];
+    if (
+        items.length === 1 &&
+        (isBinaryData(items[0]) ||
+            items[0]?.InlineBinary !== undefined ||
+            items[0]?.BulkDataURI !== undefined)
+    ) {
+        return items;
+    }
+    const bytes = encode(items.map(item => String(item ?? "")).join("\\"));
+    const padded = new Uint8Array(bytes.length + (bytes.length & 1));
+    padded.set(bytes);
+    if (bytes.length & 1) padded[bytes.length] = 0x20;
+    return [padded.buffer];
+}
 
 /**
  * The naturalized value of one DICOM JSON element (see naturalizeDataset).
@@ -297,12 +327,44 @@ export class DicomMetaDictionary {
      * https://dicom.nema.org/medical/dicom/current/output/chtml/part05/sect_6.2.html).
      * Kept static to support previous calls to the class.
      */
-    static denaturalizeDataset(dataset, nameMap = DicomMetaDictionary.nameMap) {
+    static denaturalizeDataset(
+        dataset,
+        nameMap = DicomMetaDictionary.nameMap,
+        options = DEFAULT_DENATURALIZE_OPTIONS
+    ) {
+        return DicomMetaDictionary._denaturalizeDataset(
+            dataset,
+            nameMap,
+            options,
+            text => defaultEncoder.encode(text)
+        );
+    }
+
+    static _denaturalizeDataset(dataset, nameMap, options, outerEncode) {
         var unnaturalDataset = {};
         // the overlay alias record is on the dataset, not on the view below
         const source = dataset;
         // reserved private blocks become a creator plus hex-tag elements
-        dataset = expandPrivateBlocks(dataset);
+        const blockByTag = new Map();
+        dataset = expandPrivateBlocks(dataset, blockByTag);
+        const charset = explicitValue(
+            dataset.SpecificCharacterSet ?? dataset["00080005"]
+        );
+        let encoder;
+        const encode =
+            charset == null
+                ? outerEncode
+                : text => {
+                      encoder ??= createCharacterSetEncoder(charset, options);
+                      return encoder.encode(text);
+                  };
+        const denaturalizeItem = item =>
+            DicomMetaDictionary._denaturalizeDataset(
+                item,
+                nameMap,
+                options,
+                encode
+            );
         Object.keys(dataset).forEach(naturalName => {
             if (isOverlayKey(naturalName)) {
                 return; // denaturalizeOverlays below
@@ -310,26 +372,16 @@ export class DicomMetaDictionary {
             // check if it's a sequence
             var name = naturalName;
             var entry = DicomMetaDictionary.entryForName(name, nameMap);
-            if (
-                !entry &&
-                isHexTag(name) &&
-                dataset._vrMap &&
-                dataset._vrMap[name]
-            ) {
-                // private/unknown element kept under its hex tag by
-                // naturalizeDataset: rebuild it with the VR recorded in
-                // _vrMap so the element round-trips instead of being
-                // dropped; without a recorded VR it still falls through
-                // to the warning below
-                entry = {
-                    tag: DicomMetaDictionary.punctuateTag(name),
-                    vr: dataset._vrMap[name],
-                    name: name,
-                    version: "PrivateTag"
+            if (!entry && isHexTag(name)) {
+                const hexTag = name.toUpperCase();
+                entry = registeredTagEntry(hexTag) ?? {
+                    tag: DicomMetaDictionary.punctuateTag(hexTag),
+                    vr: flatPrivateVr(dataset, hexTag)
                 };
             }
             if (entry) {
-                let dataValue = dataset[naturalName];
+                const naturalValue = dataset[naturalName];
+                const dataValue = explicitValue(naturalValue);
 
                 if (dataValue === undefined) {
                     // handle the case where it was deleted from the object but is in keys
@@ -337,24 +389,42 @@ export class DicomMetaDictionary {
                 }
                 // process this one entry
                 const vr =
-                    dataset._vrMap && dataset._vrMap[naturalName]
-                        ? dataset._vrMap[naturalName]
-                        : entry.vr;
+                    dataset._vrMap?.[naturalName] ||
+                    explicitVr(naturalValue) ||
+                    entry.vr ||
+                    inferVr(naturalValue);
+                const tag = DicomMetaDictionary.unpunctuateTag(entry.tag);
+                if (!vr) {
+                    const block = blockByTag.get(tag);
+                    const message = `No VR for ${tag}${
+                        block ? ` in private block ${block}` : ""
+                    }; add it to _vrMap`;
+                    if (options?.ignoreErrors === false)
+                        throw new Error(message);
+                    if (tag.startsWith("0002")) {
+                        log.warn(
+                            `${message}; skipping file meta element because UN is not allowed there`
+                        );
+                        return;
+                    }
+                    log.warn(`${message}; writing UN`);
+                    unnaturalDataset[tag] = {
+                        vr: "UN",
+                        Value: unknownValue(dataValue, encode)
+                    };
+                    return;
+                }
 
                 var dataItem = { vr };
 
-                dataItem.Value = dataset[naturalName];
+                dataItem.Value = dataValue;
 
                 if (dataValue !== null) {
-                    if (entry.vr == "ox") {
-                        if (dataset._vrMap && dataset._vrMap[naturalName]) {
-                            dataItem.vr = dataset._vrMap[naturalName];
-                        } else {
-                            log.error(
-                                "No value representation given for",
-                                naturalName
-                            );
-                        }
+                    if (dataItem.vr === "ox") {
+                        log.error(
+                            "No value representation given for",
+                            naturalName
+                        );
                     }
 
                     let vr = ValueRepresentation.createByTypeString(
@@ -376,22 +446,8 @@ export class DicomMetaDictionary {
                         dataItem.Value
                     );
 
-                    if (entry.vr == "SQ") {
-                        var unnaturalValues = [];
-                        for (
-                            let datasetIndex = 0;
-                            datasetIndex < dataItem.Value.length;
-                            datasetIndex++
-                        ) {
-                            const nestedDataset = dataItem.Value[datasetIndex];
-                            unnaturalValues.push(
-                                DicomMetaDictionary.denaturalizeDataset(
-                                    nestedDataset,
-                                    nameMap
-                                )
-                            );
-                        }
-                        dataItem.Value = unnaturalValues;
+                    if (dataItem.vr === "SQ") {
+                        dataItem.Value = dataItem.Value.map(denaturalizeItem);
                     }
 
                     if (!vr.isBinary() && vr.maxLength) {
@@ -416,11 +472,15 @@ export class DicomMetaDictionary {
                     dataItem.Value = vr.addValueAccessors(dataItem.Value);
                 }
 
-                var tag = DicomMetaDictionary.unpunctuateTag(entry.tag);
                 unnaturalDataset[tag] = dataItem;
             } else {
                 const validMetaNames = ["_vrMap", "_meta"];
                 if (validMetaNames.indexOf(name) == -1) {
+                    if (options?.ignoreErrors === false) {
+                        throw new Error(
+                            `Unknown name in dataset: ${name}; use a DICOM tag and add its VR to _vrMap`
+                        );
+                    }
                     log.warn(
                         "Unknown name in dataset",
                         name,
@@ -431,9 +491,7 @@ export class DicomMetaDictionary {
             }
         });
         // After the flat attributes, so an item wins over a flat overlay keyword.
-        denaturalizeOverlays(source, unnaturalDataset, item =>
-            DicomMetaDictionary.denaturalizeDataset(item, nameMap)
-        );
+        denaturalizeOverlays(source, unnaturalDataset, denaturalizeItem);
         return unnaturalDataset;
     }
 
@@ -549,10 +607,11 @@ export class DicomMetaDictionary {
     }
 
     // denaturalizes dataset using custom dictionary and nameMap
-    denaturalizeDataset(dataset) {
+    denaturalizeDataset(dataset, options) {
         return DicomMetaDictionary.denaturalizeDataset(
             dataset,
-            this.customNameMap
+            this.customNameMap,
+            options
         );
     }
 }

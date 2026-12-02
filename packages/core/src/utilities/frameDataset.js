@@ -1,8 +1,11 @@
 import {
     definePrivateAliases,
+    flatPrivateVr,
     isPrivateTag,
-    parsePrivateBlockKey
+    parsePrivateBlockKey,
+    privateDictionaryEntry
 } from "./privateBlocks.js";
+import { explicitValue, explicitVr, inferVr } from "./naturalValueVr.js";
 
 const ELEMENT_KEY = /^x[0-9A-Fa-f]{2}$/;
 
@@ -27,7 +30,7 @@ const ELEMENT_KEY = /^x[0-9A-Fa-f]{2}$/;
  *   SOPInstanceUID is reference or previous value data, and is skipped.
  * - A private block or a private hex-tag key directly in a functional group
  *   item is skipped. With `options.privateMacros`, each private sequence
- *   there (an SQ in `_vrMap`) is a macro too. A private block inside a macro
+ *   there (an SQ by metadata or value shape) is a macro too. A private block inside a macro
  *   item is an attribute of the frame: it replaces a root block with the
  *   same key, and its hex aliases read the frame's block.
  * - The view is an `Object.create` child of `dataset`. The functional group
@@ -134,22 +137,40 @@ function defineValues(view, values, enumerable) {
 function macros(groups, privateMacros) {
     const sequences = [];
     const vrMap = groups._vrMap || {};
+    const addPrivateSequence = (value, storedVr, dictionaryVr) => {
+        const vr =
+            storedVr || explicitVr(value) || dictionaryVr || inferVr(value);
+        if (vr === "SQ") {
+            const unwrapped = explicitValue(value);
+            sequences.push(Array.isArray(unwrapped) ? unwrapped : [unwrapped]);
+        }
+    };
     for (const key of Object.keys(groups)) {
         const value = groups[key];
-        if (parsePrivateBlockKey(key, value)) {
+        const block = parsePrivateBlockKey(key, value);
+        if (block) {
             if (!privateMacros) continue;
             for (const elementKey of Object.keys(value)) {
-                if (
-                    ELEMENT_KEY.test(elementKey) &&
-                    vrMap[key]?.[elementKey] === "SQ"
-                ) {
-                    sequences.push(value[elementKey]);
-                }
+                if (!ELEMENT_KEY.test(elementKey)) continue;
+                const entry = privateDictionaryEntry(
+                    block.group,
+                    block.creator,
+                    elementKey.slice(1).toUpperCase()
+                );
+                addPrivateSequence(
+                    value[elementKey],
+                    vrMap[key]?.[elementKey],
+                    entry?.vr
+                );
             }
         } else if (!isPrivateTag(key)) {
             sequences.push(value);
-        } else if (privateMacros && vrMap[key] === "SQ") {
-            sequences.push(value);
+        } else if (privateMacros) {
+            addPrivateSequence(
+                value,
+                vrMap[key],
+                flatPrivateVr(groups, key.toUpperCase())
+            );
         }
     }
     return sequences;

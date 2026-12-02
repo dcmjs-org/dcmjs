@@ -4,6 +4,7 @@ import { createLatin1Decoder } from "../charset/latin1.js";
 import { base64ToArrayBuffer } from "./base64.js";
 import { isBinaryData } from "./binaryFragment.js";
 import { isVrCode, ownVrMap, recordVr } from "./vrMap.js";
+import { explicitVr, inferVr } from "./naturalValueVr.js";
 import {
     definePersonNameAccessor,
     toPersonNameValue
@@ -104,13 +105,28 @@ export function parsePrivateBlockKey(key, value) {
     return { group, creator: keyCreator(match[2]) };
 }
 
-function privateDictionaryEntry(group, creator, ee) {
+export function privateDictionaryEntry(group, creator, ee) {
     return dictionary[`(${group},"${creator}",${ee})`];
 }
 
 /** The registerTag() entry (or the dictionary entry) of an 8-digit hex tag. */
 export function registeredTagEntry(hexTag) {
     return dictionary[`(${hexTag.slice(0, 4)},${hexTag.slice(4, 8)})`];
+}
+
+/** Resolve a flat private tag with the creator recorded in the dataset. */
+export function flatPrivateVr(dataset, hexTag) {
+    const tag = tagOf(hexTag);
+    if (tag.isPrivateCreator()) return "LO";
+    if (!tag.isPrivateValue()) return undefined;
+    const group = hexTag.slice(0, 4);
+    const creatorTag = `${group}00${hexTag.slice(4, 6)}`;
+    const creator = creatorText(
+        dataset[creatorTag] ?? dataset[creatorTag.toLowerCase()]
+    );
+    return creator
+        ? privateDictionaryEntry(group, creator, hexTag.slice(6))?.vr
+        : undefined;
 }
 
 function defineAlias(target, name, get, set) {
@@ -449,7 +465,7 @@ export function hasPrivateAliasRecord(dataset, name) {
  *
  * Returns `dataset` when it has no blocks.
  */
-export function expandPrivateBlocks(dataset) {
+export function expandPrivateBlocks(dataset, blockByTag = new Map()) {
     const keys = Object.keys(dataset);
     const blocks = [];
     const flat = [];
@@ -543,15 +559,16 @@ export function expandPrivateBlocks(dataset) {
         view[creatorTag] = b.creator;
         vrMap[creatorTag] = "LO";
         const blockVrs = sourceVrMap[key] || {};
-        const emit = (ee, value, vr, name) => {
-            vr = vr || privateDictionaryEntry(b.group, b.creator, ee)?.vr;
-            if (!isVrCode(vr)) {
-                log.warn(`No VR for ${name} in private block`, key);
-                return;
-            }
+        const emit = (ee, value, vr) => {
+            vr =
+                vr ||
+                explicitVr(value) ||
+                privateDictionaryEntry(b.group, b.creator, ee)?.vr ||
+                inferVr(value);
             const tag = `${b.group}${hex2(xx)}${ee}`;
             view[tag] = value;
-            vrMap[tag] = vr;
+            blockByTag.set(tag, key);
+            if (isVrCode(vr)) vrMap[tag] = vr;
         };
         for (const elementKey of Object.keys(b.block)) {
             if (elementKey === "creator" || elementKey === "reservedBlock") {
@@ -566,8 +583,7 @@ export function expandPrivateBlocks(dataset) {
             emit(
                 match[1].toUpperCase(),
                 b.block[elementKey],
-                blockVrs[elementKey],
-                elementKey
+                blockVrs[elementKey]
             );
         }
         for (const { key: flatKey, ee } of b.joined) {
@@ -576,8 +592,7 @@ export function expandPrivateBlocks(dataset) {
                 dataset[flatKey],
                 sourceVrMap[flatKey] ||
                     blockVrs[`x${ee}`] ||
-                    lookupRegisteredTagByName(flatKey)?.vr,
-                flatKey
+                    lookupRegisteredTagByName(flatKey)?.vr
             );
         }
     }

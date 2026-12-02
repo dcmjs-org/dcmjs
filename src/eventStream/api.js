@@ -124,9 +124,9 @@ export class DicomEventStream {
      * `dataset._meta` to keep the transfer syntax of the source. Set it on
      * the dataset itself: a copy loses the deletes of private aliases.
      */
-    static fromNaturalized(dataset) {
-        return new DicomEventStream(listener =>
-            fromNaturalized(dataset, listener)
+    static fromNaturalized(dataset, options) {
+        return new DicomEventStream((listener, writeOptions) =>
+            fromNaturalized(dataset, listener, { ...options, ...writeOptions })
         );
     }
 
@@ -265,7 +265,7 @@ export class DicomEventStream {
     /** Serialize to a Part 10 ArrayBuffer (slice E2). */
     async toPart10(writeOptions) {
         const writer = new Part10Writer();
-        await this._run(writer);
+        await this._run(writer, writeOptions);
         return writer.write(writeOptions);
     }
 
