@@ -87,6 +87,44 @@ import { buildImageDataset } from "@dcmjs-org/dcmjs/image";
 
 The subpaths are ES modules only: a `require()` of a subpath fails with `ERR_PACKAGE_PATH_NOT_EXPORTED`. `build/dcmjs.js` (UMD, for a script tag, or for `require("@dcmjs-org/dcmjs")`) has the default export only. Use `import` for the default entry too when you use a subpath: a `require()` of the default entry loads the UMD build, which is a second copy of the reader state (the log level, `registerTag()` entries). jest resolves with the CommonJS conditions, so a jest config maps the default entry to `build/dcmjs.es.js` and each subpath to its `build/<name>.es.js` file with `moduleNameMapper`; [docs/MIGRATION.md](docs/MIGRATION.md) gives the config.
 
+## Write a DICOM image
+
+`buildImageDataset` takes already-decoded pixels and returns a naturalized
+dataset that uses DICOM keywords such as `Rows` and `SOPClassUID`. This Node.js
+example saves a 2 × 2 grayscale Secondary Capture image as a DICOM Part 10 file.
+
+```js
+import { writeFileSync } from "node:fs";
+import dcmjs from "@dcmjs-org/dcmjs";
+import { buildImageDataset } from "@dcmjs-org/dcmjs/image";
+
+const dataset = buildImageDataset({
+    pixels: new Uint8Array([0, 85, 170, 255]),
+    rows: 2,
+    columns: 2,
+    samplesPerPixel: 1,
+    photometricInterpretation: "MONOCHROME2",
+    bitsStored: 8,
+    pixelRepresentation: 0
+});
+
+const bytes = dcmjs.data.datasetToBuffer(dataset);
+writeFileSync("example.dcm", bytes);
+```
+
+The builder supplies the Secondary Capture SOP Class UID and generates UIDs for
+the study, series, and image instance. Rows, columns, and samples per pixel
+must agree with the number of samples. The typed array determines
+`BitsAllocated`, and the builder sets `HighBit` to `BitsStored` minus one.
+This example stores unsigned 8-bit samples, so `PixelRepresentation` is 0.
+
+`datasetToBuffer` converts the naturalized dataset and its file metadata to a
+Part 10 byte buffer. When working with the lower-level API, use
+`DicomMetaDictionary.denaturalizeDataset` to turn keyword-based attributes into
+a tag-keyed dictionary such as `{ "00280010": { vr: "US", Value: [2] } }`.
+`DicomMessage.readFile` returns that dictionary in `.dict`. Call
+`DicomMetaDictionary.naturalizeDataset` on it when you want keyword access again.
+
 ## For Developers
 
 Building and testing this repository requires **[pnpm](https://pnpm.io/)** and **Node.js 22.13 or newer** (pnpm 12 and this repo’s tooling expect that baseline; Rollup’s dependency chain expects a modern `crypto` global). CI runs tests on Node 22 and 24, and runs the production Rollup build on Node 24. The test job also builds `build/dcmjs.js` and the ESM entries (`build/*.es.js`), because `test/bundle-size.test.js` measures them; that suite rebuilds them whenever `build/` is absent or older than its sources. The pnpm version is pinned under `packageManager` in `package.json`. Enable [Corepack](https://nodejs.org/api/corepack.html) (`corepack enable`) and use pnpm for every install and script:
