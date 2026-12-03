@@ -117,13 +117,19 @@ the study, series, and image instance. Rows, columns, and samples per pixel
 must agree with the number of samples. The typed array determines
 `BitsAllocated`, and the builder sets `HighBit` to `BitsStored` minus one.
 This example stores unsigned 8-bit samples, so `PixelRepresentation` is 0.
+The [imaging package guide](packages/imaging/README.md) covers frame counts
+and other image dataset options.
 
-`datasetToBuffer` converts the naturalized dataset and its file metadata to a
-Part 10 byte buffer. When working with the lower-level API, use
-`DicomMetaDictionary.denaturalizeDataset` to turn keyword-based attributes into
-a tag-keyed dictionary such as `{ "00280010": { vr: "US", Value: [2] } }`.
-`DicomMessage.readFile` returns that dictionary in `.dict`. Call
-`DicomMetaDictionary.naturalizeDataset` on it when you want keyword access again.
+`datasetToBuffer` writes a Part 10 byte buffer using the dataset and its
+`_meta` file metadata, which `buildImageDataset` supplies. To convert
+keyword-based attributes into a tag-keyed dictionary, use
+`DicomMetaDictionary.denaturalizeDataset`. For example, it converts
+`{ Rows: 2 }` to `{ "00280010": { vr: "US", Value: ["2"] } }`.
+`DicomMessage.readFile` returns the same tag-keyed structure in `.dict` and
+decodes binary numeric fields such as `Rows` into numbers. Call
+`DicomMetaDictionary.naturalizeDataset` on `.dict` to get keyword access again.
+See the [naturalized dataset specification](docs/specs/naturalized-dataset.md)
+for details.
 
 ## For Developers
 
