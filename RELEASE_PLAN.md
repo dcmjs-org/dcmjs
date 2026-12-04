@@ -549,10 +549,24 @@ Named here so their absence is a decision, not an oversight:
                 "publishCmd": "pnpm -r publish --tag ${nextRelease.channel || 'latest'} --access public --no-git-checks"
             }
         ],
+        [
+            "@semantic-release/git",
+            {
+                "assets": ["package.json", "packages/*/package.json"],
+                "message": "chore(release): ${nextRelease.version} [skip ci]"
+            }
+        ],
         "@semantic-release/github"
     ]
 }
 ```
+
+`@semantic-release/git` commits the stamped `package.json` files back to the
+release branch, so the version in git is the released version.
+semantic-release pushes that commit with `GITHUB_TOKEN`, and GitHub starts no workflow for a
+push with `GITHUB_TOKEN`. A branch rule that requires a pull request or a
+status check on the release branch rejects that push, and the release then
+stops before the tag and before `npm publish`.
 
 ## Appendix B — publish workflow trigger
 
