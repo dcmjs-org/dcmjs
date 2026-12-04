@@ -413,6 +413,20 @@ The mechanics, for those who want them:
     the private packages automatically and rewrites the internal
     `workspace:*` references between packages into the exact stamped version,
     so the published packages point at each other correctly.
+-   `@semantic-release/git` then commits the stamped `package.json` files
+    back to the release branch as `chore(release): <version> [skip ci]`, so
+    the version in git is the released version (Appendix A).
+-   Dependabot security PRs for npm are titled `fix(deps): ...` for
+    production dependencies (a patch release on merge) and
+    `chore(deps-dev): ...` for dev dependencies (no release), per
+    `.github/dependabot.yml`. Dependabot sometimes files a transitive
+    dev-only package as production: #677 (`fast-uri`, only via `ajv`) and
+    #676 (`@humanfs/node`, only via `eslint`) were `build(deps)`, not
+    `build(deps-dev)`. This comes from observed titles, not from the
+    Dependabot docs. Before merging a Dependabot PR, run
+    `pnpm why <package>`; if the package does not reach a published
+    package, retitle the PR `chore(deps): ...`, or the squash merge makes an
+    empty patch release of every public package.
 -   One git tag per release (`v1.0.0-beta.N`), never per-package tags — the
     version calculator keys off the last tag, and multiple tag families would
     confuse it.
@@ -503,7 +517,11 @@ Named here so their absence is a decision, not an oversight:
 
 ## 12. Actions needed from the repository owner
 
-1. Branch protection on `main` (require PRs and green checks).
+1. Branch protection on `main` (require PRs and green checks). Warning: a
+   rule that requires PRs or status checks on `main` rejects the release
+   commit that semantic-release pushes with `GITHUB_TOKEN`, unless the rule
+   has a bypass for the release (see the note in Appendix A). The bypass
+   can need a GitHub App token or a deploy key on the bypass list.
 2. Allow only `main` and `0.x` as deployment branches of the `publish`
    GitHub environment, so the publish workflow may run from them only.
 3. Register the `@dcmjs-org` npm organization, if it is not registered
@@ -563,10 +581,12 @@ Named here so their absence is a decision, not an oversight:
 
 `@semantic-release/git` commits the stamped `package.json` files back to the
 release branch, so the version in git is the released version.
-semantic-release pushes that commit with `GITHUB_TOKEN`, and GitHub starts no workflow for a
-push with `GITHUB_TOKEN`. A branch rule that requires a pull request or a
-status check on the release branch rejects that push, and the release then
-stops before the tag and before `npm publish`.
+semantic-release pushes that commit with `GITHUB_TOKEN`. GitHub starts no
+workflow for a push with `GITHUB_TOKEN`, so the release commit has no CI
+checks. The `v<version>` tag points at the release commit. A branch rule
+that requires a pull request or a status check on the release branch
+rejects the push. The release then stops before the tag and before
+`npm publish`.
 
 ## Appendix B — publish workflow trigger
 
