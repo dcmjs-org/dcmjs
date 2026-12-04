@@ -88,7 +88,20 @@ class Normalizer {
         return "No normalization defined";
     }
 
+    /**
+     * Converts input datasets to a single dataset. Single-frame images are
+     * sorted in descending order along the slice normal.
+     */
     static normalizeToDataset(datasets) {
+        return Normalizer.normalizeToDatasetWithFrameOrder(datasets)?.dataset;
+    }
+
+    /**
+     * Returns the normalized dataset and its input-to-normalized frame order.
+     * Entry i of inputToNormalizedFrameNumbers is the 1-based output frame for
+     * datasets[i]. For an existing multiframe, the map is undefined.
+     */
+    static normalizeToDatasetWithFrameOrder(datasets) {
         let sopClassUID = Normalizer.consistentSOPClassUIDs(datasets);
         let normalizerClass = Normalizer.normalizerForSOPClassUID(sopClassUID);
 
@@ -98,7 +111,11 @@ class Normalizer {
         }
         let normalizer = new normalizerClass(datasets);
         normalizer.normalize();
-        return normalizer.dataset;
+        return {
+            dataset: normalizer.dataset,
+            inputToNormalizedFrameNumbers:
+                normalizer.inputToNormalizedFrameNumbers
+        };
     }
 }
 
@@ -203,14 +220,14 @@ class ImageNormalizer extends Normalizer {
             columnVector
         );
         let distanceDatasetPairs = [];
-        this.datasets.forEach(function (dataset) {
+        this.datasets.forEach(function (dataset, inputIndex) {
             let position = dataset.ImagePositionPatient.slice();
             let positionVector = ImageNormalizer.vec3Subtract(
                 position,
                 referencePosition
             );
             let distance = ImageNormalizer.vec3Dot(positionVector, scanAxis);
-            distanceDatasetPairs.push([distance, dataset]);
+            distanceDatasetPairs.push([distance, dataset, inputIndex]);
         });
         distanceDatasetPairs.sort(function (a, b) {
             return b[0] - a[0];
@@ -287,8 +304,9 @@ class ImageNormalizer extends Normalizer {
 
         // copy over each datasets window/level into the per-frame groups
         // and set the referenced series uid
-        distanceDatasetPairs.forEach(function (pair) {
-            const dataset = pair[1];
+        const inputToNormalizedFrameNumbers = [];
+        distanceDatasetPairs.forEach(function ([, dataset, inputIndex], index) {
+            inputToNormalizedFrameNumbers[inputIndex] = index + 1;
 
             ds.PerFrameFunctionalGroupsSequence.push({
                 ...ImageNormalizer.planePositionGroup(dataset),
@@ -303,6 +321,7 @@ class ImageNormalizer extends Normalizer {
                 ReferencedSOPInstanceUID: dataset.SOPInstanceUID
             });
         });
+        this.inputToNormalizedFrameNumbers = inputToNormalizedFrameNumbers;
 
         let dimensionUID = DicomMetaDictionary.uid();
         this.dataset.DimensionOrganizationSequence = {

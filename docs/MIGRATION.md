@@ -551,13 +551,25 @@ string when the value is not a safe integer.
     deprecated, still warning.
 -   The `DICOMWEB` class, structured reports, derivations, utilities:
     untouched by the engine work on this branch.
--   Normalizers: same API, with three changes to the multiframe output:
+-   Normalizers keep their existing methods, with three changes to the
+    multiframe output:
     -   A one-item `SharedFunctionalGroupsSequence` becomes that item, with
         list accessors. `[0]` still works; `Array.isArray` gives `false`.
     -   An existing `FrameContentSequence` stays. (0.x replaced the one of
         item 1.)
     -   A short per-frame sequence is filled to `NumberOfFrames`. An empty
         shared or per-frame array counts as missing.
--   `adapters`: still exported by `@dcmjs-org/dcmjs` and unchanged, but
-    deprecated. The adapters moved to `@cornerstonejs/adapters`; import
+-   `Normalizer.normalizeToDataset` sorts a stack of single-frame images in
+    descending order along the slice normal. `Segmentation` uses frame numbers
+    in that normalized order by default. If your labelmaps follow the input
+    image order, call `Normalizer.normalizeToDatasetWithFrameOrder(images)`.
+    Pass the returned `dataset` and `inputToNormalizedFrameNumbers` map to
+    `new Segmentation([dataset], { inputToNormalizedFrameNumbers })`. Keep the
+    map with the normalized dataset when copying it or saving it as DICOM.
+    Existing multiframe datasets keep their frame order and return no map.
+    `Segmentation` keeps shared slice spacing by default, even when other
+    options are supplied. Set `includeSliceSpacing` to `false` to omit it.
+-   `adapters` are still exported by `@dcmjs-org/dcmjs` and are deprecated.
+    The legacy Cornerstone 4.x SEG export matches labelmaps to the supplied
+    image order. The adapters moved to `@cornerstonejs/adapters`; import
     them from there. The `packages/*` libraries do not export them.
