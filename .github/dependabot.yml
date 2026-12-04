@@ -1,0 +1,13 @@
+version: 2
+updates:
+    - package-ecosystem: "npm"
+      directory: "/"
+      schedule:
+          interval: "weekly"
+      # Security updates only, as before this file existed.
+      open-pull-requests-limit: 0
+      # fix(deps) makes a patch release; chore(deps-dev) makes none.
+      commit-message:
+          prefix: "fix"
+          prefix-development: "chore"
+          include: "scope"
