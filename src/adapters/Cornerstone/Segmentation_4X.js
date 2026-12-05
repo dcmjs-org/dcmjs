@@ -90,7 +90,8 @@ function fillSegmentation(segmentation, inputLabelmaps3D, userOptions = {}) {
         labelmapIndex++
     ) {
         const labelmap3D = labelmaps3D[labelmapIndex];
-        const { labelmaps2D, metadata } = labelmap3D;
+        const { labelmaps2D } = labelmap3D;
+        const metadata = getLabelmapMetadata(labelmap3D);
 
         const referencedFramesPerSegment = [];
 
@@ -129,7 +130,7 @@ function fillSegmentation(segmentation, inputLabelmaps3D, userOptions = {}) {
             referencedFramesPerLabelmap[labelmapIndex];
 
         const labelmap3D = labelmaps3D[labelmapIndex];
-        const { metadata } = labelmap3D;
+        const metadata = getLabelmapMetadata(labelmap3D);
 
         for (
             let segmentIndex = 1;
@@ -196,6 +197,10 @@ function fillSegmentation(segmentation, inputLabelmaps3D, userOptions = {}) {
     const segBlob = datasetToBlob(segmentation.dataset);
 
     return segBlob;
+}
+
+function getLabelmapMetadata({ metadata }) {
+    return Array.isArray(metadata) ? metadata : metadata.data;
 }
 
 function _getLabelmapsFromRefernecedFrameIndicies(
