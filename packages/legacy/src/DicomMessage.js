@@ -185,6 +185,10 @@ export class DicomMessage {
      *     Explicit Little Endian unless the first element header shows
      *     implicit VR (see _detectBareSyntax).
      *
+     * Set `unSequenceItemSyntax: "file"` to read items in undefined-length
+     * UN sequences using the dataset's transfer syntax. The default is
+     * Implicit VR Little Endian, as required by PS3.5 section 6.2.2.
+     *
      * File Meta group length (0002,0000): an overstated value pulls dataset
      * elements into the meta header and puts the body start at the wrong
      * offset. When the declared window holds any tag outside group 0002, the
@@ -415,7 +419,7 @@ export class DicomMessage {
                 vr = ValueRepresentation.createByTypeString(vrType);
             }
 
-            if (vr.isLength32()) {
+            if (wireVrType === "UN" || vr.isLength32()) {
                 stream.increment(2);
                 length = stream.readUint32();
             } else {
@@ -423,9 +427,24 @@ export class DicomMessage {
             }
         }
 
-        let readSyntax = syntax;
         if (
-            !implicit &&
+            options.checkItemLength &&
+            length !== UNDEFINED_LENGTH &&
+            length > stream.endOffset - stream.offset
+        ) {
+            throw new Error("Element length exceeds UN sequence item length");
+        }
+
+        let readSyntax = syntax;
+        const undefinedUnSequence =
+            wireVrType === "UN" && length === UNDEFINED_LENGTH;
+        if (undefinedUnSequence) {
+            vr = ValueRepresentation.createByTypeString("SQ");
+            if (options.unSequenceItemSyntax !== "file") {
+                readSyntax = IMPLICIT_LITTLE_ENDIAN;
+                stream.setEndian(true);
+            }
+        } else if (
             wireVrType === "UN" &&
             isUnSequenceValue(stream.view, stream.offset, length, vr.type)
         ) {
@@ -452,7 +471,17 @@ export class DicomMessage {
         } else {
             // core's SQ reader parses each item with options.readItem
             const readOptions =
-                vr.type === "SQ" ? { ...options, readItem: readItem } : options;
+                vr.type === "SQ"
+                    ? {
+                          ...options,
+                          readItem: (itemStream, itemSyntax) =>
+                              DicomMessage._read(itemStream, itemSyntax, {
+                                  unSequenceItemSyntax:
+                                      options.unSequenceItemSyntax,
+                                  checkItemLength: undefinedUnSequence
+                              })
+                      }
+                    : options;
             const { rawValue, value } =
                 vr.read(stream, length, readSyntax, readOptions) || {};
             if (!vr.isBinary() && singleVRs.indexOf(vr.type) == -1) {
@@ -489,14 +518,6 @@ export class DicomMessage {
     static lookupTag(tag) {
         return DicomMetaDictionary.lookupTag(tag);
     }
-}
-
-/**
- * The item reader that _readTag gives to core's SQ reader: parses the bytes
- * of one sequence item into a dict, with the default _read options.
- */
-function readItem(itemStream, syntax) {
-    return DicomMessage._read(itemStream, syntax);
 }
 
 DicomDict.setDicomMessageClass(DicomMessage);
