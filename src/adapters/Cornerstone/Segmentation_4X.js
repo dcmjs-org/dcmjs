@@ -47,6 +47,7 @@ const generateSegmentationDefaultOptions = {
  * @param  {object[]} images An array of cornerstone images that contain the source
  *                           data under `image.data.byteArray.buffer`.
  * @param  {Object|Object[]} inputLabelmaps3D The cornerstone `Labelmap3D` object, or an array of objects.
+ * Each labelmap's metadata may be a segment array or the `{ seriesInstanceUid, data }` object returned when reading a segmentation.
  * @param  {Object} userOptions Options to pass to the segmentation derivation and `fillSegmentation`.
  * @returns {Blob}
  */
@@ -66,6 +67,7 @@ function generateSegmentation(images, inputLabelmaps3D, userOptions = {}) {
  *
  * @param  {object[]} segmentation An empty segmentation derived dataset.
  * @param  {Object|Object[]} inputLabelmaps3D The cornerstone `Labelmap3D` object, or an array of objects.
+ * Each labelmap's metadata may be a segment array or the `{ seriesInstanceUid, data }` object returned when reading a segmentation.
  * @param  {Object} userOptions Options object to override default options.
  * @returns {Blob}           description
  */
