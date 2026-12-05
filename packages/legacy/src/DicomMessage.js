@@ -208,6 +208,14 @@ export class DicomMessage {
             allowMissingHeader: false
         }
     ) {
+        const { unSequenceItemSyntax } = options;
+        if (
+            unSequenceItemSyntax !== undefined &&
+            unSequenceItemSyntax !== "implicit" &&
+            unSequenceItemSyntax !== "file"
+        ) {
+            throw new TypeError('unSequenceItemSyntax must be "implicit" or "file"');
+        }
         var stream = new ReadBufferStream(buffer, {
                 noCopy: options.noCopy
             }),
