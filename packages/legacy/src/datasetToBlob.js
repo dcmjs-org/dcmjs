@@ -1,7 +1,7 @@
 import { DicomMetaDictionary } from "@dcmjs-org/core";
 import { DicomDict } from "./DicomDict.js";
 
-function datasetToDict(dataset) {
+function datasetToDict(dataset, options) {
     const fileMetaInformationVersionArray = new Uint8Array(2);
     fileMetaInformationVersionArray[1] = 1;
 
@@ -23,19 +23,25 @@ function datasetToDict(dataset) {
     };
 
     const denaturalized = DicomMetaDictionary.denaturalizeDataset(
-        dataset._meta
+        dataset._meta,
+        undefined,
+        options
     );
     const dicomDict = new DicomDict(denaturalized);
-    dicomDict.dict = DicomMetaDictionary.denaturalizeDataset(dataset);
+    dicomDict.dict = DicomMetaDictionary.denaturalizeDataset(
+        dataset,
+        undefined,
+        options
+    );
     return dicomDict;
 }
 
-function datasetToBuffer(dataset) {
-    return Buffer.from(datasetToDict(dataset).write());
+function datasetToBuffer(dataset, options) {
+    return Buffer.from(datasetToDict(dataset, options).write(options));
 }
 
-function datasetToBlob(dataset) {
-    const buffer = datasetToBuffer(dataset);
+function datasetToBlob(dataset, options) {
+    const buffer = datasetToBuffer(dataset, options);
     return new Blob([buffer], { type: "application/dicom" });
 }
 

@@ -372,12 +372,19 @@ for a private block (NAT-U-HIST).
 - **NAT-U-RT-3.** A block keeps its `reservedBlock` when that `xx` is free in
   the group. When the `xx` is not free, the block moves to the first free
   `xx` from `10` to `FF`. The element numbers do not change.
-- **NAT-U-RT-4.** A block element with no VR in `_vrMap` gets the VR of the
-  private dictionary for `(group, creator, ee)`. When no VR is available,
-  the element is skipped with a warning. An element without a VR is never
-  written.
-- **NAT-U-RT-5.** A hex-tag element with no VR in `_vrMap` is skipped with a
-  warning.
+- **NAT-U-RT-4.** For a block element or hex-tag element, denaturalize uses
+  the first available VR from `_vrMap`, an explicit DICOM JSON element, the
+  dictionary, or the value's shape. A private creator has VR `LO`. A person
+  name object or list of person name objects implies `PN`. A plain object or
+  list of plain objects that represents sequence items implies `SQ`.
+  Explicit DICOM JSON elements and binary references are not sequence items.
+- **NAT-U-RT-5.** If a dataset element still has no VR, the default
+  (`ignoreErrors: true`) writes `UN` with a warning. Text and numbers become
+  bytes in the dataset or item's character set, with values separated by
+  `\` and space padding to an even length. `ignoreErrors: false` raises an
+  error naming the tag and its private block if applicable. The same option
+  applies to nested items. File meta elements cannot use `UN` and are skipped
+  with a warning when no VR is available in the default mode.
 - **NAT-U-RT-6.** A block with no free `xx` in its group is skipped with a
   warning.
 - **NAT-U-RT-7.** A `null` entry in a value list is an empty value, as in
@@ -476,7 +483,7 @@ view of one frame of an enhanced multi-frame dataset (PS3.3 C.7.6.16).
   functional group item is not a frame attribute. The view does not read
   it; read it from the functional group item. With
   `options.privateMacros: true`, each private sequence there (a private
-  macro: an element with the VR `SQ` in `_vrMap`) is a macro, and gives
+  macro: an element whose VR is `SQ` by metadata or value shape) is a macro, and gives
   the attributes of its first item, as in NAT-U-FRAME-3. A private block inside a standard macro item is a frame
   attribute: it replaces a root block with the same key, and the hex aliases
   of the view read the block of the frame (NAT-U-HIST-9).

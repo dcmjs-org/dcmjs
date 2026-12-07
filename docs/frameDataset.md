@@ -58,7 +58,7 @@ checked.
   data, and is skipped.
 - A private block or a private hex-tag key directly in a functional group
   item is skipped. With `options.privateMacros`, each private sequence there
-  (an `SQ` in `_vrMap`) is a macro too. A private block inside a standard
+  (an `SQ` by metadata or value shape) is a macro too. A private block inside a standard
   macro item is a frame attribute: it replaces a root block with the same
   key, and its hex aliases read the frame's block.
 - The view keeps the naturalized form: a one-item sequence keeps `[0]`,

@@ -354,8 +354,23 @@ describe("private reserved blocks", () => {
             }
         });
         expect(dict["00291008"].vr).toBe("CS");
-        // no recorded VR and no dictionary entry: skipped, never unwritable
-        expect(dict["00291099"]).toBeUndefined();
+        // No recorded VR or dictionary entry: encode the text as UN.
+        expect(dict["00291099"].vr).toBe("UN");
+        expect(new TextDecoder().decode(dict["00291099"].Value[0])).toBe(
+            "unknown "
+        );
+    });
+
+    it("resolves a flat private dictionary entry from an explicit DICOM JSON creator", () => {
+        const dict = DicomMetaDictionary.denaturalizeDataset(
+            {
+                "00290010": { vr: "LO", Value: ["SIEMENS CSA HEADER"] },
+                "00291008": "IMAGE NUM 4"
+            },
+            undefined,
+            { ignoreErrors: false }
+        );
+        expect(dict["00291008"]).toEqual({ vr: "CS", Value: ["IMAGE NUM 4"] });
     });
 
     it("fromNaturalized writes the blocks back to Part 10", async () => {
