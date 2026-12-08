@@ -24,6 +24,8 @@ const TEST_SQ_TAG = "00081115";
 const TEST_UV_TAG = "00111011";
 const TEST_UV_VALUES = [BigInt("9007199254741992"), BigInt("9007199254741993")];
 
+const JPEG_LOSSLESS_SV1 = "1.2.840.10008.1.2.4.70";
+
 DicomDict.setDicomMessageClass(DicomMessage);
 
 function toArrayBuffer(bufferLike) {
@@ -87,6 +89,74 @@ function createPart10WithEmptyItems(syntax, undefinedSequence, undefinedItems) {
     const out = new Uint8Array(headBytes.length + sq.size);
     out.set(headBytes);
     out.set(new Uint8Array(sq.getBuffer()), headBytes.length);
+    return out.buffer;
+}
+
+/**
+ * Part 10 in JPEG Lossless (an Explicit VR Little Endian body) where a device
+ * wrote its sequences as UN of undefined length, and then encapsulated pixel
+ * data. This is the structure of the file in issue #300:
+ * - (0008,1250) Related Series Sequence: dictionary VR SQ, one item
+ * - (0010,1002) Other Patient IDs Sequence: dictionary VR SQ, no items
+ * - (7FE0,0010) Pixel Data: OB of undefined length, an empty offset table and
+ *   one fragment. It starts with an item tag too, and must stay fragments.
+ */
+function createPart10WithUnSequencesAndEncapsulatedPixelData() {
+    const head = new DicomDict({
+        "00020010": { vr: "UI", Value: [JPEG_LOSSLESS_SV1] }
+    });
+    const u16 = v => [v & 0xff, v >> 8];
+    const u32 = v => [v & 0xff, (v >>> 8) & 0xff, (v >>> 16) & 0xff, v >>> 24];
+    const tag = (g, e) => [...u16(g), ...u16(e)];
+    const ascii = text => [...text].map(c => c.charCodeAt(0));
+    const UNDEFINED = 0xffffffff;
+    const itemDelimiter = [...tag(0xfffe, 0xe00d), ...u32(0)];
+    const sequenceDelimiter = [...tag(0xfffe, 0xe0dd), ...u32(0)];
+    const explicitLong = (g, e, vr) => [
+        ...tag(g, e),
+        ...ascii(vr),
+        0,
+        0,
+        ...u32(UNDEFINED)
+    ];
+
+    const bytes = [
+        // (0008,1250) UN, undefined length, one item in Implicit VR LE
+        ...explicitLong(0x0008, 0x1250, "UN"),
+        ...tag(0xfffe, 0xe000),
+        ...u32(UNDEFINED),
+        // (0020,000E) Series Instance UID "1.2.3" and a null pad byte
+        ...tag(0x0020, 0x000e),
+        ...u32(6),
+        ...ascii("1.2.3"),
+        0,
+        ...itemDelimiter,
+        ...sequenceDelimiter,
+        // (0010,1002) UN, undefined length, no items
+        ...explicitLong(0x0010, 0x1002, "UN"),
+        ...sequenceDelimiter,
+        // (0028,0008) IS "1 ", Number of Frames
+        ...tag(0x0028, 0x0008),
+        ...ascii("IS"),
+        ...u16(2),
+        ...ascii("1 "),
+        // (7FE0,0010) OB, undefined length: offset table, one fragment
+        ...explicitLong(0x7fe0, 0x0010, "OB"),
+        ...tag(0xfffe, 0xe000),
+        ...u32(0),
+        ...tag(0xfffe, 0xe000),
+        ...u32(4),
+        1,
+        2,
+        3,
+        4,
+        ...sequenceDelimiter
+    ];
+
+    const headBytes = new Uint8Array(head.write());
+    const out = new Uint8Array(headBytes.length + bytes.length);
+    out.set(headBytes);
+    out.set(bytes, headBytes.length);
     return out.buffer;
 }
 
@@ -371,6 +441,36 @@ describe("sync and async parser equivalency tests", () => {
                 }
             }
         );
+
+        // The structure of the file in issue #300: dictionary sequences
+        // written as UN of undefined length, then encapsulated pixel data.
+        test("all readers read UN sequences of undefined length that come before encapsulated pixel data", async () => {
+            const part10 =
+                createPart10WithUnSequencesAndEncapsulatedPixelData();
+            const dicts = await readAll(part10);
+            expect(dicts.length).toBe(4);
+            for (const dict of dicts) {
+                expect(Object.keys(dict)).toEqual([
+                    "00081250",
+                    "00101002",
+                    "00280008",
+                    "7FE00010"
+                ]);
+                expect(dict["00081250"].vr).toBe("SQ");
+                expect(dict["00081250"].Value.length).toBe(1);
+                expect(dict["00081250"].Value[0]["0020000E"].Value).toEqual([
+                    "1.2.3"
+                ]);
+                // no items: the value starts with the sequence delimiter
+                expect(dict["00101002"].vr).toBe("SQ");
+                expect(dict["00101002"].Value).toEqual([]);
+                // the pixel data also starts with an item tag, and stays OB
+                expect(dict["7FE00010"].vr).toBe("OB");
+                const fragments = dict["7FE00010"].Value.flat();
+                expect(fragments.length).toBe(1);
+                expect([...new Uint8Array(fragments[0])]).toEqual([1, 2, 3, 4]);
+            }
+        });
 
         test.each([
             [{ InlineBinary: "AAECAw==" }],
