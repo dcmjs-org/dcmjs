@@ -369,6 +369,15 @@ stores as UN, whose dictionary VR is OW, OF, OD, OL or OV, reads as that VR and
 also gets the swap. Code that swapped the bytes
 of these values itself now gets them swapped two times; remove that swap.
 
+Since 1.1.1, the sync reader and the `fromPart10` readers split a multi-valued
+text element that the file stores as UN, when the dictionary VR is AE, AS, DA,
+DT, LO, SH, TM or UC. Such a value now reads the same as when the file has the
+real VR, and as `AsyncDicomReader` already gave it. For example, a
+`DateOfLastCalibration` of `20200101\20210202` that the file stores as UN reads
+as two values. Before, it read as one string with the backslash in it, and a
+write of that DA value threw `Value exceeds max length`. Code that split
+these values itself now gets an array; remove that split.
+
 Since 1.0.1, the readers do not split an ST, UT or UR value on a backslash,
 as before for LT. The 0.x line has the same fix (#671). PS3.5 6.2 gives
 these VRs one value, and the backslash is part of the text. For example, an `InstitutionAddress` of

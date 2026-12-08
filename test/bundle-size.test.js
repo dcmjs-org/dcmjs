@@ -16,9 +16,9 @@ const {
     withChunks
 } = require("./helper/build.js");
 
-// dcmjs@0.52.0 from npm; ceiling = measured ratio rounded up (registerTag and anonymizer fixes, port of #510 and #625: ×1.10650, ×1.08702).
+// dcmjs@0.52.0 from npm; ceiling = measured ratio rounded up (split of multi-valued text stored as UN: ×1.10705, ×1.08765).
 const BUNDLES = {
-    "dcmjs.js": { baseline: 1384431, ceiling: 1.107 },
+    "dcmjs.js": { baseline: 1384431, ceiling: 1.108 },
     "dcmjs.es.js": { baseline: 1357418, ceiling: 1.088 }
 };
 
