@@ -413,6 +413,31 @@ The mechanics, for those who want them:
     the private packages automatically and rewrites the internal
     `workspace:*` references between packages into the exact stamped version,
     so the published packages point at each other correctly.
+-   `@semantic-release/git` then commits the stamped `package.json` files
+    back to the release branch as `chore(release): <version> [skip ci]`, so
+    after the first release after this change the version in git is the
+    released version (Appendix A). Until then, the root `package.json` on
+    `main` shows `0.49.2` and `packages/*` show `0.0.0`.
+-   Dependabot security PRs for npm are titled `fix(deps): ...` for
+    production dependencies (a patch release on merge) and
+    `chore(deps-dev): ...` for dev dependencies (no release), per
+    `.github/dependabot.yml`. Dependabot sometimes files a transitive
+    dev-only package as production: #677 (`fast-uri`, only via `ajv`) and
+    #676 (`@humanfs/node`, only via `eslint`) were `build(deps)`, not
+    `build(deps-dev)`. This comes from observed titles, not from the
+    Dependabot docs. Before merging a Dependabot PR, run
+    `pnpm why -r <package>`. If every path in the output ends in
+    `(devDependencies)` or in a private package (`codemods`, `fixtures`,
+    `tests`, `validator`), the update reaches no published code: squash
+    merge it and edit the commit title in the squash-merge dialog to
+    `chore(deps): ...`. Otherwise the merge makes an empty patch release of
+    every public package. Retitling the PR is not enough: the repository's
+    squash title setting is `COMMIT_OR_PR_TITLE`, and for a PR with one
+    commit (every Dependabot PR) GitHub uses the commit title, not the PR
+    title. A rebase merge or a merge commit keeps the `fix(deps)` commit, so
+    use squash merge. No `@dependabot` comment command changes the title;
+    `@dependabot rebase` and `@dependabot recreate` overwrite manual edits.
+    See §12 for a setting that makes a PR retitle enough.
 -   One git tag per release (`v1.0.0-beta.N`), never per-package tags — the
     version calculator keys off the last tag, and multiple tag families would
     confuse it.
@@ -503,7 +528,11 @@ Named here so their absence is a decision, not an oversight:
 
 ## 12. Actions needed from the repository owner
 
-1. Branch protection on `main` (require PRs and green checks).
+1. Branch protection on `main` (require PRs and green checks). Warning: a
+   rule that requires PRs or status checks on `main` rejects the release
+   commit that semantic-release pushes with `GITHUB_TOKEN`, unless the rule
+   has a bypass for the release (see the note in Appendix A). The bypass
+   can need a GitHub App token or a deploy key on the bypass list.
 2. Allow only `main` and `0.x` as deployment branches of the `publish`
    GitHub environment, so the publish workflow may run from them only.
 3. Register the `@dcmjs-org` npm organization, if it is not registered
@@ -527,6 +556,12 @@ Named here so their absence is a decision, not an oversight:
    a merge that adds a public package, and before the first release that
    includes the wrapper.
 5. Clean up the stale npm dist-tags when convenient (section 10).
+6. Optional: set the squash merge commit title to the PR title
+   (`squash_merge_commit_title = PR_TITLE`, in Settings → General → Pull
+   Requests → "Allow squash merging"). The current value,
+   `COMMIT_OR_PR_TITLE`, uses the commit title for a PR with one commit, so
+   retitling a Dependabot PR does not change the squash commit (section 9).
+   With `PR_TITLE`, a PR retitle is enough.
 
 ---
 
@@ -549,10 +584,30 @@ Named here so their absence is a decision, not an oversight:
                 "publishCmd": "pnpm -r publish --tag ${nextRelease.channel || 'latest'} --access public --no-git-checks"
             }
         ],
+        [
+            "@semantic-release/git",
+            {
+                "assets": ["package.json", "packages/*/package.json"],
+                "message": "chore(release): ${nextRelease.version} [skip ci]"
+            }
+        ],
         "@semantic-release/github"
     ]
 }
 ```
+
+`@semantic-release/git` commits the stamped `package.json` files back to the
+release branch, so after the first release after this change the version in
+git is the released version. semantic-release pushes that commit with `GITHUB_TOKEN`. GitHub starts no
+workflow for a push with `GITHUB_TOKEN`, so the release commit has no CI
+checks. The `v<version>` tag points at the release commit. A branch rule
+that requires a pull request or a status check on the release branch
+rejects the push. The release then stops before the tag and before
+`npm publish`. If a release fails after the push of the release commit and
+before the tag, do not use "Re-run jobs": the re-run checks out the old SHA,
+which is now behind `main`, and semantic-release exits with "The local branch
+main is behind the remote one, therefore a new version won't be published."
+Push a new commit to `main` instead.
 
 ## Appendix B — publish workflow trigger
 
