@@ -384,6 +384,13 @@ the items in Explicit VR is not conformant: `AsyncDicomReader` now throws an
 error, and the sync reader reads wrong values and gives no error. A write gives
 the element as SQ with undefined length, in the transfer syntax of the output.
 
+The readers now give no value for a zero-length element of a binary number
+VR (US, SS, UL, SL, FL, FD, SV, UV and AT), as for a zero-length string
+element. Before, they gave `Value: [0]` (`[undefined]` for AT), so an empty
+`PhysicalUnitsXDirection` naturalized as `0`, and a write stored the `0`.
+Now it is `Value: []`, and it naturalizes as `null` (or `[]` for a list VM).
+Code that read `Value[0]` of such an element now gets `undefined`.
+
 ## The streaming engine: new and opt-in
 
 Everything above concerns the classic whole-buffer engine, which remains

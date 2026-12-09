@@ -183,11 +183,8 @@ class ValueRepresentation {
             return { rawValue: [], value: [] };
         }
         if (this.fixed && this.maxLength) {
-            if (!length)
-                return {
-                    rawValue: this.defaultValue,
-                    value: this.defaultValue
-                };
+            // a zero-length binary number (US, FL, AT, ...) has no value, not 0
+            if (!length) return { rawValue: [], value: [] };
             if (this.maxLength != length)
                 log.error(
                     "Invalid length for fixed length tag, vr " +
@@ -726,7 +723,6 @@ class AgeString extends AsciiStringRepresentation {
         this.maxLength = 4;
         this.padByte = PADDING_SPACE;
         this.fixed = true;
-        this.defaultValue = "";
     }
 }
 
@@ -760,7 +756,6 @@ class DateValue extends AsciiStringRepresentation {
         this.rangeMatchingMaxLength = 18;
         this.padByte = PADDING_SPACE;
         //this.fixed = true;
-        this.defaultValue = "";
     }
 
     checkLength(value) {
@@ -887,7 +882,6 @@ class FloatingPointSingle extends ValueRepresentation {
         this.maxLength = 4;
         this.padByte = PADDING_NULL;
         this.fixed = true;
-        this.defaultValue = 0.0;
     }
 
     readBytes(stream) {
@@ -914,7 +908,6 @@ class FloatingPointDouble extends ValueRepresentation {
         this.maxLength = 8;
         this.padByte = PADDING_NULL;
         this.fixed = true;
-        this.defaultValue = 0.0;
     }
 
     readBytes(stream) {
@@ -1122,7 +1115,6 @@ class SignedLong extends ValueRepresentation {
         this.maxLength = 4;
         this.padByte = PADDING_NULL;
         this.fixed = true;
-        this.defaultValue = 0;
     }
 
     readBytes(stream) {
@@ -1298,7 +1290,6 @@ class SignedShort extends ValueRepresentation {
         this.valueLength = 2;
         this.padByte = PADDING_NULL;
         this.fixed = true;
-        this.defaultValue = 0;
     }
 
     readBytes(stream) {
@@ -1398,7 +1389,6 @@ class UnsignedShort extends ValueRepresentation {
         this.maxLength = 2;
         this.padByte = PADDING_NULL;
         this.fixed = true;
-        this.defaultValue = 0;
     }
 
     readBytes(stream) {
@@ -1421,7 +1411,6 @@ class UnsignedLong extends ValueRepresentation {
         this.maxLength = 4;
         this.padByte = PADDING_NULL;
         this.fixed = true;
-        this.defaultValue = 0;
     }
 
     readBytes(stream) {
@@ -1450,7 +1439,6 @@ class Unsigned64BitVeryLong extends ValueRepresentation {
         this.maxLength = 8;
         this.padByte = PADDING_NULL;
         this.fixed = true;
-        this.defaultValue = 0;
     }
 
     readBytes(stream) {

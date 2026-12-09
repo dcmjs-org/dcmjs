@@ -540,7 +540,9 @@ view of one frame of an enhanced multi-frame dataset (PS3.3 C.7.6.16).
     element, not one empty value (`[""]`). So every Part 10 reader gives
     `Value: []`, the event stream sends no `value()` call, and both
     producers give `null` or `[]` (NAT-U-VAL-1, NAT-U-VAL-2). An empty value
-    in a longer list (`\ab\\c` gives `["", "ab", "", "c"]`) stays.
+    in a longer list (`\ab\\c` gives `["", "ab", "", "c"]`) stays. The same
+    holds for a zero-length binary number element (US, SS, UL, SL, FL, FD,
+    SV, UV and AT): it has no value, not `0`.
   - Both producers look up a tag with the `dictionary` proxy, which gives
     `registerTag()` entries and the repeating groups (50xx, 60xx).
   - `setVr`, `setAttribute` and `setPersonName` in
