@@ -1389,7 +1389,7 @@ describe("lossless-read-write", () => {
         }
     });
 
-    test("0 length US should use default value for both Value and rawValue", async () => {
+    test("0 length US should give no value for both Value and rawValue", async () => {
         const inputBuffer = await getDcmjsDataFile(
             "empty-tag-round-trip",
             "zero-length-US.dcm"
@@ -1403,9 +1403,15 @@ describe("lossless-read-write", () => {
         const contrastBolusAgentSq = origDicomDict.dict["00180012"].Value;
         const bolusAgentNum = contrastBolusAgentSq[0]["00189337"];
 
-        // verify default values parsed correctly
-        expect(bolusAgentNum.Value).toEqual([0]);
-        expect(bolusAgentNum._rawValue).toEqual([0]);
+        // a zero-length element has no value, not 0
+        expect(bolusAgentNum.Value).toEqual([]);
+        expect(bolusAgentNum._rawValue).toEqual([]);
+
+        // and it writes back with zero length (#417)
+        const outputDicomDict = DicomMessage.readFile(origDicomDict.write());
+        const outputBolusAgentNum =
+            outputDicomDict.dict["00180012"].Value[0]["00189337"];
+        expect(outputBolusAgentNum.Value).toEqual([]);
     });
 });
 
