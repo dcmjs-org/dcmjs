@@ -10,18 +10,59 @@ const { https } = followRedirects;
 // Don't show validation errors, as those are normally tested
 validationLog.setLevel(5);
 
-function downloadToFile(url, filePath) {
+// A name next to `finalPath` that no other jest worker or download uses.
+function temporaryPathFor(finalPath) {
+    const unique = `${process.pid}-${Date.now()}-${Math.random()
+        .toString(36)
+        .slice(2)}`;
+    return `${finalPath}.${unique}.part`;
+}
+
+function downloadOnce(url, filePath) {
     return new Promise((resolve, reject) => {
-        const fileStream = fs.createWriteStream(filePath);
         https
             .get(url, response => {
+                if (response.statusCode !== 200) {
+                    // Do not save an error page as if it were the test data
+                    response.resume();
+                    reject(
+                        new Error(
+                            `Download of ${url} failed with HTTP status ${response.statusCode}`
+                        )
+                    );
+                    return;
+                }
+                const fileStream = fs.createWriteStream(filePath);
+                response.on("error", reject);
+                fileStream.on("error", reject);
+                fileStream.on("finish", () => resolve(filePath));
                 response.pipe(fileStream);
-                fileStream.on("finish", () => {
-                    resolve(filePath);
-                });
             })
             .on("error", reject);
     });
+}
+
+const DOWNLOAD_ATTEMPTS = 3;
+
+// Downloads `url` to `filePath`. The data goes to a temporary file first and
+// is renamed into place only when the download is complete, so `filePath`
+// either does not exist or holds the whole file. Jest runs test files in
+// parallel workers that share this directory; without the rename, one worker
+// could see the file another worker was still writing and read half of it.
+async function downloadToFile(url, filePath) {
+    let lastError;
+    for (let attempt = 1; attempt <= DOWNLOAD_ATTEMPTS; attempt++) {
+        const temporaryPath = temporaryPathFor(filePath);
+        try {
+            await downloadOnce(url, temporaryPath);
+            fs.renameSync(temporaryPath, filePath);
+            return filePath;
+        } catch (error) {
+            lastError = error;
+            fs.rmSync(temporaryPath, { force: true });
+        }
+    }
+    throw lastError;
 }
 
 function unzip(zipFilePath, targetPath) {
@@ -59,7 +100,19 @@ async function getZippedTestDataset(url, filename, unpackDirectory) {
     const unpackPath = path.join(dir, unpackDirectory);
     if (!fs.existsSync(unpackPath)) {
         await downloadToFile(url, targetPath);
-        await unzip(targetPath, unpackPath);
+        // Unpack to a temporary directory and rename it into place, so
+        // `unpackPath` never exists with only some of its files in it
+        const temporaryPath = temporaryPathFor(unpackPath);
+        await unzip(targetPath, temporaryPath);
+        try {
+            fs.renameSync(temporaryPath, unpackPath);
+        } catch (error) {
+            // Another worker unpacked the same archive first: use its copy
+            fs.rmSync(temporaryPath, { recursive: true, force: true });
+            if (!fs.existsSync(unpackPath)) {
+                throw error;
+            }
+        }
     }
     return unpackPath;
 }
