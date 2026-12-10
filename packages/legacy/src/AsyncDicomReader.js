@@ -530,7 +530,16 @@ export class AsyncDicomReader {
         const wordWidth = this.wordWidth(tagInfo);
 
         const numberOfFrames = this.getNumberOfFrames();
-        const frameLength = Math.floor(length / numberOfFrames);
+        // PS3.5 8.1.1: the frames are not padded; one pad byte follows the
+        // last frame when the frames have an odd number of bytes in total
+        const padLength =
+            length % 2 === 0 &&
+            length % numberOfFrames !== 0 &&
+            (length - 1) % numberOfFrames === 0
+                ? 1
+                : 0;
+        const framesLength = length - padLength;
+        const frameLength = Math.floor(framesLength / numberOfFrames);
         if (numberOfFrames > 1) {
             const rows = listener.information?.rows;
             const cols = listener.information?.columns;
@@ -547,7 +556,7 @@ export class AsyncDicomReader {
                     `Odd frame length must be single bit: ${rows},${cols} ${samplesPerPixel} ${bitsAllocated}`
                 );
             }
-            if (length % numberOfFrames !== 0) {
+            if (framesLength % numberOfFrames !== 0) {
                 throw new Error(
                     `Invalid frame length: ${length} for ${numberOfFrames} frames`
                 );
@@ -560,7 +569,7 @@ export class AsyncDicomReader {
             const allPixelData = this.stream.readArrayBuffer(length);
             this.stream.consume();
             swapBytes(allPixelData, wordWidth);
-            for (let offset = 0; offset < length; offset += frameLength) {
+            for (let offset = 0; offset < framesLength; offset += frameLength) {
                 listener.startObject([]);
                 listener.value(
                     allPixelData.slice(offset, offset + frameLength)
@@ -576,6 +585,11 @@ export class AsyncDicomReader {
             await this._emitSplitValues(frameLength, wordWidth);
             listener.pop();
             // console.log(stream.getBufferMemoryInfo());
+        }
+        if (padLength) {
+            await this.stream.ensureAvailable(padLength);
+            this.stream.increment(padLength);
+            this.stream.consume();
         }
     }
 
