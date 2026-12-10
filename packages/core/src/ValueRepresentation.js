@@ -6,7 +6,7 @@ import {
     VALID_VRS,
     VM_DELIMITER
 } from "./constants/dicom.js";
-import { setVrFlags, vrFlags } from "./constants/vrs.js";
+import { setVrFlags, singleVRs, vrFlags } from "./constants/vrs.js";
 import { log, validationLog } from "./log.js";
 import dicomJson from "./utilities/dicomJson.js";
 import { swapBytes, swappedCopy } from "./utilities/byteSwap.js";
@@ -1599,7 +1599,27 @@ class ParsedUnknownValue extends BinaryRepresentation {
             }
             return { rawValue: rawValues, value: values };
         } else {
-            return vr.read(streamFromBuffer, length, syntax, readOptions);
+            const result = vr.read(
+                streamFromBuffer,
+                length,
+                syntax,
+                readOptions
+            );
+            // The readers split a text VR only when the VR is not binary.
+            // This class is binary for every VR, so the split is here.
+            if (
+                vr.isBinary() ||
+                singleVRs.includes(vr.type) ||
+                typeof result?.value !== "string"
+            ) {
+                return result;
+            }
+            const split = text =>
+                vr.dropPadByte(text.split(String.fromCharCode(VM_DELIMITER)));
+            return {
+                rawValue: result.rawValue && split(result.rawValue),
+                value: split(result.value)
+            };
         }
     }
 }
