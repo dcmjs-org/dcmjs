@@ -47,6 +47,7 @@ const generateSegmentationDefaultOptions = {
  * @param  {object[]} images An array of cornerstone images that contain the source
  *                           data under `image.data.byteArray.buffer`.
  * @param  {Object|Object[]} inputLabelmaps3D The cornerstone `Labelmap3D` object, or an array of objects.
+ * Each labelmap's metadata may be a segment array or the `{ seriesInstanceUid, data }` object returned when reading a segmentation.
  * @param  {Object} userOptions Options to pass to the segmentation derivation and `fillSegmentation`.
  * @returns {Blob}
  */
@@ -66,6 +67,7 @@ function generateSegmentation(images, inputLabelmaps3D, userOptions = {}) {
  *
  * @param  {object[]} segmentation An empty segmentation derived dataset.
  * @param  {Object|Object[]} inputLabelmaps3D The cornerstone `Labelmap3D` object, or an array of objects.
+ * Each labelmap's metadata may be a segment array or the `{ seriesInstanceUid, data }` object returned when reading a segmentation.
  * @param  {Object} userOptions Options object to override default options.
  * @returns {Blob}           description
  */
@@ -90,7 +92,8 @@ function fillSegmentation(segmentation, inputLabelmaps3D, userOptions = {}) {
         labelmapIndex++
     ) {
         const labelmap3D = labelmaps3D[labelmapIndex];
-        const { labelmaps2D, metadata } = labelmap3D;
+        const { labelmaps2D } = labelmap3D;
+        const metadata = getLabelmapMetadata(labelmap3D);
 
         const referencedFramesPerSegment = [];
 
@@ -129,7 +132,7 @@ function fillSegmentation(segmentation, inputLabelmaps3D, userOptions = {}) {
             referencedFramesPerLabelmap[labelmapIndex];
 
         const labelmap3D = labelmaps3D[labelmapIndex];
-        const { metadata } = labelmap3D;
+        const metadata = getLabelmapMetadata(labelmap3D);
 
         for (
             let segmentIndex = 1;
@@ -196,6 +199,10 @@ function fillSegmentation(segmentation, inputLabelmaps3D, userOptions = {}) {
     const segBlob = datasetToBlob(segmentation.dataset);
 
     return segBlob;
+}
+
+function getLabelmapMetadata({ metadata }) {
+    return Array.isArray(metadata) ? metadata : metadata.data;
 }
 
 function _getLabelmapsFromRefernecedFrameIndicies(
